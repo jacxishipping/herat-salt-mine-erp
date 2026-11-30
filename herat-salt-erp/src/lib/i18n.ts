@@ -78,6 +78,11 @@ export interface TranslationDict {
     unitPriceAfn: string;
     paymentMethod: string;
     hawalaRef: string;
+    scaleSerial: string;
+    weighTime: string;
+    unpaid: string;
+    zone: string;
+    ticketTotal: string;
     status: string;
     actions: string;
     issueTicket: string;
@@ -225,6 +230,11 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       unitPriceAfn: "Rate (AFN / MT)",
       paymentMethod: "Settlement",
       hawalaRef: "Hawala / Saraf Ref",
+      scaleSerial: "Scale serial on the slip",
+      weighTime: "Weigh date and time",
+      unpaid: "Unpaid",
+      zone: "Quarry zone",
+      ticketTotal: "Slip total",
       status: "Status",
       actions: "Actions",
       issueTicket: "Record & Generate QR",
@@ -389,6 +399,11 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       unitPriceAfn: "نرخ (افغانی / تُن)",
       paymentMethod: "روش پرداخت",
       hawalaRef: "حواله / صرافی",
+      scaleSerial: "نمبر سریال روی تکت",
+      weighTime: "تاریخ و ساعت وزن",
+      unpaid: "باقی",
+      zone: "زون معدن",
+      ticketTotal: "جمله تکت",
       status: "وضعیت",
       actions: "عملیات",
       issueTicket: "ثبت و صدور بارنامه QR",
@@ -553,6 +568,11 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       unitPriceAfn: "نرخ (افغانۍ / ټن)",
       paymentMethod: "د تادیې طریقه",
       hawalaRef: "حواله / صراف",
+      scaleSerial: "د کانته پر ټکټ سریال",
+      weighTime: "د وزن نېټه او وخت",
+      unpaid: "پاتې",
+      zone: "د کان زون",
+      ticketTotal: "د ټکټ مجموعه",
       status: "حالت",
       actions: "کړنې",
       issueTicket: "ثبت او QR بارنامه جوړه کړئ",

@@ -59,12 +59,13 @@ export function ExtractionModule({
   const [method, setMethod] = useState<ExtractionMethod>(
     "ROCK_BLASTING_CUTTING"
   );
-  const [rawTonnageMt, setRawTonnageMt] = useState<number>(45.5);
+  const [logDate, setLogDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [rawTonnageMt, setRawTonnageMt] = useState("");
   const [crewLeadName, setCrewLeadName] = useState("");
-  const [equipmentCode, setEquipmentCode] = useState("EXC-CAT336-02");
-  const [fuelUsedL, setFuelUsedL] = useState<number>(110);
-  const [engineHoursDelta, setEngineHoursDelta] = useState<number>(4.5);
-  const [moisturePct, setMoisturePct] = useState<number>(2.4);
+  const [equipmentCode, setEquipmentCode] = useState(fleetAssets[0]?.assetCode || "");
+  const [fuelUsedL, setFuelUsedL] = useState("");
+  const [engineHoursDelta, setEngineHoursDelta] = useState("");
+  const [moisturePct, setMoisturePct] = useState("");
   const [notes, setNotes] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
@@ -75,14 +76,14 @@ export function ExtractionModule({
       zoneId: selectedZone.id,
       zoneCode: selectedZone.code,
       shiftCode,
-      logDate: new Date().toISOString().slice(0, 10),
+      logDate,
       method,
-      rawTonnageMt,
+      rawTonnageMt: Number(rawTonnageMt),
       crewLeadName: crewLeadName.trim(),
       equipmentCode: equipmentCode.split(" ")[0],
-      fuelUsedL,
-      engineHoursDelta,
-      moisturePct,
+      fuelUsedL: Number(fuelUsedL) || 0,
+      engineHoursDelta: Number(engineHoursDelta) || 0,
+      moisturePct: Number(moisturePct) || 0,
       notes: notes.trim() || undefined,
       offlineCreatedAt: new Date().toISOString(),
     });
@@ -220,6 +221,19 @@ export function ExtractionModule({
 
             <label className="block space-y-1.5">
               <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                Date
+              </span>
+              <input
+                type="date"
+                required
+                value={logDate}
+                onChange={(e) => setLogDate(e.target.value)}
+                className="field w-full"
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
                 {t.extraction.rawTonnage}
               </span>
               <input
@@ -228,7 +242,7 @@ export function ExtractionModule({
                 required
                 min={0.5}
                 value={rawTonnageMt}
-                onChange={(e) => setRawTonnageMt(Number(e.target.value))}
+                onChange={(e) => setRawTonnageMt(e.target.value)}
                 className="field w-full mono"
               />
             </label>
@@ -255,9 +269,9 @@ export function ExtractionModule({
                 onChange={(e) => setEquipmentCode(e.target.value)}
                 className="field w-full"
               >
-                {FLEET_ASSETS.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
+                {(fleetAssets.length > 0 ? fleetAssets.map((asset) => asset.assetCode) : FLEET_ASSETS).map((asset) => (
+                  <option key={asset} value={asset}>
+                    {asset}
                   </option>
                 ))}
               </select>
@@ -272,7 +286,7 @@ export function ExtractionModule({
                 required
                 min={0}
                 value={fuelUsedL}
-                onChange={(e) => setFuelUsedL(Number(e.target.value))}
+                onChange={(e) => setFuelUsedL(e.target.value)}
                 className="field w-full mono"
               />
             </label>
@@ -287,7 +301,7 @@ export function ExtractionModule({
                   step="0.5"
                   min={0}
                   value={engineHoursDelta}
-                  onChange={(e) => setEngineHoursDelta(Number(e.target.value))}
+                  onChange={(e) => setEngineHoursDelta(e.target.value)}
                   className="field w-full mono"
                 />
                 <input
@@ -295,7 +309,7 @@ export function ExtractionModule({
                   step="0.1"
                   min={0}
                   value={moisturePct}
-                  onChange={(e) => setMoisturePct(Number(e.target.value))}
+                  onChange={(e) => setMoisturePct(e.target.value)}
                   className="field w-full mono"
                 />
               </div>

@@ -1,5 +1,6 @@
 "use client";
 
+
 import React, { useState } from "react";
 import {
   ConsumableItem,
@@ -11,6 +12,8 @@ import {
   InvoiceRecord,
   JournalRecord,
   MineExpense,
+  MineZone,
+  WeighbridgeTicket,
   QcLabTest,
   SupplierBill,
   TonnageContract,
@@ -78,6 +81,8 @@ interface ParityProps {
   customers: CustomerAccount[];
   contracts: TonnageContract[];
   invoices: InvoiceRecord[];
+  tickets: WeighbridgeTicket[];
+  zones: MineZone[];
   glAccounts: GlAccount[];
   journals: JournalRecord[];
   supplierBills: SupplierBill[];
@@ -103,19 +108,23 @@ export function ParityPage(props: ParityProps) {
 
 export function LaborDesk({
   records,
+  zones = [],
   canPayroll,
   canFinance,
   onRun,
 }: {
   records: EmployeePayrollRecord[];
+  zones: MineZone[];
   canPayroll: boolean;
   canFinance: boolean;
   onRun: (action: string, body: Record<string, unknown>) => Promise<void>;
 }) {
   const [fullName, setFullName] = useState("");
   const [roleTitle, setRoleTitle] = useState("Pit Laborer");
-  const [dailyWageAfn, setDailyWageAfn] = useState("500");
-  const [daysWorked, setDaysWorked] = useState("1");
+  const [siteZone, setSiteZone] = useState(zones[0]?.code || "");
+  const [dailyWageAfn, setDailyWageAfn] = useState("");
+  const [daysWorked, setDaysWorked] = useState("");
+  const [tonBonusAfn, setTonBonusAfn] = useState("");
   const [tazkiraNo, setTazkiraNo] = useState("");
   const [busy, setBusy] = useState(false);
   const unpaid = records.filter((row) => row.salaryStatus !== "PAID");
@@ -131,7 +140,7 @@ export function LaborDesk({
             event.preventDefault();
             setBusy(true);
             try {
-              await onRun("labor", { fullName, roleTitle, dailyWageAfn: Number(dailyWageAfn), daysWorked: Number(daysWorked), tazkiraNo });
+              await onRun("labor", { fullName, roleTitle, siteZone, dailyWageAfn: Number(dailyWageAfn), daysWorked: Number(daysWorked), tonBonusAfn: Number(tonBonusAfn), tazkiraNo });
               setFullName("");
               setTazkiraNo("");
             } catch {
@@ -142,9 +151,14 @@ export function LaborDesk({
           }}
         >
           <Field label="Name" value={fullName} onChange={setFullName} />
-          <Field label="Role" value={roleTitle} onChange={setRoleTitle} />
-          <Field label="Daily wage AFN" value={dailyWageAfn} onChange={setDailyWageAfn} />
-          <Field label="Days" value={daysWorked} onChange={setDaysWorked} />
+          <Field label="Role" value={roleTitle} onChange={setRoleTitle} list="labor-roles" />
+          <datalist id="labor-roles">
+            {["Pit Laborer", "Driver", "Loader", "Plant Operator", "Cook", "Guard"].map((role) => <option key={role} value={role} />)}
+          </datalist>
+          <Select label="Zone" value={siteZone} options={zones.map((zone) => zone.code)} onChange={setSiteZone} />
+          <Field label="Daily wage AFN" value={dailyWageAfn} onChange={setDailyWageAfn} type="number" />
+          <Field label="Days" value={daysWorked} onChange={setDaysWorked} type="number" />
+          <Field label="Ton bonus AFN" value={tonBonusAfn} onChange={setTonBonusAfn} type="number" />
           <Field label="Tazkira" value={tazkiraNo} onChange={setTazkiraNo} />
           <button className="btn btn-primary self-end" disabled={busy}>Add laborer</button>
         </form>
@@ -192,23 +206,55 @@ export function LaborDesk({
   );
 }
 
-function SalesPage({ canFinance, customers, invoices, onRun }: ParityProps) {
-  const [customerName, setCustomerName] = useState(customers[0]?.companyName || "");
+function SalesPage({ canFinance, customers, contracts, invoices, tickets = [], onRun }: ParityProps) {
+  const [customerName, setCustomerName] = useState("");
   const [saltGrade, setSaltGrade] = useState(GRADES[0]);
   const [quantityMt, setQuantityMt] = useState("");
   const [unitPriceAfn, setUnitPriceAfn] = useState("");
   const [payment, setPayment] = useState("CASH");
+  const [hawalaRef, setHawalaRef] = useState("");
+  const [ticketNumber, setTicketNumber] = useState("");
+  const openTickets = tickets.filter((ticket) => ticket.status === "ACTIVE");
+  const buyer = customers.find((item) => item.companyName === customerName);
+  const total = (Number(quantityMt) || 0) * (Number(unitPriceAfn) || 0);
+
+  function priceFor(name: string, grade: string) {
+    const contract = contracts.find(
+      (item) => item.customerName === name && item.saltGrade === grade && item.status === "ACTIVE"
+    );
+    if (contract) setUnitPriceAfn(String(contract.tierPriceAfnPerMt));
+  }
+
+  function chooseTicket(number: string) {
+    setTicketNumber(number);
+    const ticket = openTickets.find((item) => item.ticketNumber === number);
+    if (!ticket) return;
+    setCustomerName(ticket.counterpartyName);
+    setSaltGrade(ticket.saltGrade);
+    setQuantityMt((ticket.netWeightKg / 1000).toFixed(3));
+    if (ticket.unitPriceAfnPerMt > 0) setUnitPriceAfn(String(ticket.unitPriceAfnPerMt));
+    else priceFor(ticket.counterpartyName, ticket.saltGrade);
+    setPayment(ticket.paymentMethod || "CREDIT");
+    setHawalaRef(ticket.hawalaRef || "");
+  }
+
   return (
-    <Page title="Sales and spot orders" subtitle="Cash marks the invoice paid. Credit increases the buyer balance and posts accounts receivable.">
+    <Page title="Sales and spot orders" subtitle="Pick a buyer or a kanta ticket. The contract price fills in when one exists. Cash, bank, and hawala mark the invoice paid.">
       {canFinance ? (
         <Form
-          onSubmit={() => onRun("sale", { customerName, saltGrade, quantityMt: Number(quantityMt), unitPriceAfn: Number(unitPriceAfn), payment })}
+          onSubmit={() => onRun("sale", { customerName, saltGrade, quantityMt: Number(quantityMt), unitPriceAfn: Number(unitPriceAfn), payment, hawalaRef, ticketNumber })}
         >
-          <Select label="Buyer" value={customerName} options={customers.map((item) => item.companyName)} onChange={setCustomerName} />
-          <Select label="Grade" value={saltGrade} options={GRADES} onChange={setSaltGrade} />
-          <Field label="Tons" value={quantityMt} onChange={setQuantityMt} />
-          <Field label="Price AFN / MT" value={unitPriceAfn} onChange={setUnitPriceAfn} />
-          <Select label="Payment" value={payment} options={["CASH", "CREDIT"]} onChange={setPayment} />
+          <Select label="Kanta ticket" value={ticketNumber} options={["", ...openTickets.map((ticket) => ticket.ticketNumber)]} onChange={chooseTicket} />
+          <Select label="Buyer" value={customerName} options={customers.map((item) => item.companyName)} onChange={(name) => { setCustomerName(name); priceFor(name, saltGrade); }} />
+          <Select label="Grade" value={saltGrade} options={GRADES} onChange={(grade) => { setSaltGrade(grade); priceFor(customerName, grade); }} />
+          <Field label="Tons" value={quantityMt} onChange={setQuantityMt} type="number" />
+          <Field label="Price AFN / MT" value={unitPriceAfn} onChange={setUnitPriceAfn} type="number" />
+          <Select label="Payment" value={payment} options={["CASH", "CREDIT", "BANK_TRANSFER", "HAWALA"]} onChange={setPayment} />
+          {payment === "HAWALA" ? <Field label="Hawala reference" value={hawalaRef} onChange={setHawalaRef} /> : null}
+          <div className="text-xs self-end space-y-1">
+            <div>Line total {money(total)}</div>
+            {buyer ? <div style={{ color: "var(--text-secondary)" }}>Balance due {money(buyer.outstandingAfn)}</div> : null}
+          </div>
           <button className="btn btn-primary self-end">Record sale</button>
         </Form>
       ) : <Locked />}
@@ -222,7 +268,9 @@ function SalesPage({ canFinance, customers, invoices, onRun }: ParityProps) {
 
 function CustomersPage({ canFinance, customers, contracts, onRun }: ParityProps) {
   const [companyName, setCompanyName] = useState("");
+  const [contactName, setContactName] = useState("");
   const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
   const [customerType, setCustomerType] = useState("WHOLESALER");
   const [contractCustomer, setContractCustomer] = useState(customers[0]?.companyName || "");
   const [saltGrade, setSaltGrade] = useState(GRADES[0]);
@@ -233,18 +281,20 @@ function CustomersPage({ canFinance, customers, contracts, onRun }: ParityProps)
     <Page title="Customers and contracts" subtitle="New buyers start with a zero balance. A contract tracks tons still to deliver.">
       {canFinance ? (
         <>
-          <Form onSubmit={() => onRun("customer", { companyName, phone, customerType })}>
+          <Form onSubmit={() => onRun("customer", { companyName, contactName, phone, address, customerType })}>
             <Field label="Buyer name" value={companyName} onChange={setCompanyName} />
-            <Field label="Phone" value={phone} onChange={setPhone} />
+            <Field label="Contact person" value={contactName} onChange={setContactName} />
+            <Field label="Phone" value={phone} onChange={setPhone} type="tel" />
+            <Field label="Herat address" value={address} onChange={setAddress} />
             <Select label="Type" value={customerType} options={["WHOLESALER", "FOOD_PROCESSOR", "GOV_TENDER", "EXPORT_BUYER"]} onChange={setCustomerType} />
             <button className="btn btn-primary self-end">Add buyer</button>
           </Form>
           <Form onSubmit={() => onRun("contract", { customerName: contractCustomer, saltGrade, contractedMt: Number(contractedMt), tierPriceAfnPerMt: Number(tierPriceAfnPerMt), validUntil })}>
             <Select label="Buyer" value={contractCustomer} options={customers.map((item) => item.companyName)} onChange={setContractCustomer} />
             <Select label="Grade" value={saltGrade} options={GRADES} onChange={setSaltGrade} />
-            <Field label="Contracted MT" value={contractedMt} onChange={setContractedMt} />
-            <Field label="Price AFN / MT" value={tierPriceAfnPerMt} onChange={setTierPriceAfnPerMt} />
-            <Field label="Valid until" value={validUntil} onChange={setValidUntil} />
+            <Field label="Contracted MT" value={contractedMt} onChange={setContractedMt} type="number" />
+            <Field label="Price AFN / MT" value={tierPriceAfnPerMt} onChange={setTierPriceAfnPerMt} type="number" />
+            <Field label="Valid until" value={validUntil} onChange={setValidUntil} type="date" />
             <button className="btn btn-primary self-end">Open contract</button>
           </Form>
         </>
@@ -270,10 +320,10 @@ function QcPage({ canProcess, qcLabTests, onRun }: ParityProps) {
         <Form onSubmit={() => onRun("qc", { batchCode, saltGrade, naClPurityPct: Number(naClPurityPct), moisturePct: Number(moisturePct), iodinePpm: Number(iodinePpm), insolublePct: Number(insolublePct) })}>
           <Field label="Batch" value={batchCode} onChange={setBatchCode} />
           <Select label="Grade" value={saltGrade} options={GRADES} onChange={setSaltGrade} />
-          <Field label="NaCl %" value={naClPurityPct} onChange={setNaCl} />
-          <Field label="Moisture %" value={moisturePct} onChange={setMoisture} />
-          <Field label="Iodine ppm" value={iodinePpm} onChange={setIodine} />
-          <Field label="Insoluble %" value={insolublePct} onChange={setInsoluble} />
+          <Field label="NaCl %" value={naClPurityPct} onChange={setNaCl} type="number" />
+          <Field label="Moisture %" value={moisturePct} onChange={setMoisture} type="number" />
+          <Field label="Iodine ppm" value={iodinePpm} onChange={setIodine} type="number" />
+          <Field label="Insoluble %" value={insolublePct} onChange={setInsoluble} type="number" />
           <button className="btn btn-primary self-end">Log test</button>
         </Form>
       ) : <Locked />}
@@ -300,9 +350,9 @@ function StoresPage({ canInventory, consumables, onRun }: ParityProps) {
           <Field label="Item" value={itemName} onChange={setItemName} />
           <Select label="Category" value={category} options={["PACKAGING_BAGS", "POTASSIUM_IODATE", "DIESEL", "SPARE_PARTS", "OTHER"]} onChange={setCategory} />
           <Select label="Unit" value={unit} options={["Units", "Bags", "Liters", "Kg"]} onChange={setUnit} />
-          <Field label="On hand" value={stockQty} onChange={setStockQty} />
-          <Field label="Reorder at" value={reorderLevel} onChange={setReorderLevel} />
-          <Field label="Unit cost AFN" value={unitCostAfn} onChange={setUnitCostAfn} />
+          <Field label="On hand" value={stockQty} onChange={setStockQty} type="number" />
+          <Field label="Reorder at" value={reorderLevel} onChange={setReorderLevel} type="number" />
+          <Field label="Unit cost AFN" value={unitCostAfn} onChange={setUnitCostAfn} type="number" />
           <button className="btn btn-primary self-end">Add item</button>
         </Form>
       ) : <Locked />}
@@ -342,7 +392,7 @@ function StoresPage({ canInventory, consumables, onRun }: ParityProps) {
   );
 }
 
-function ExportsPage({ canExport, exportShipments, onRun }: ParityProps) {
+function ExportsPage({ canExport, customers, tickets = [], exportShipments, onRun }: ParityProps) {
   const [buyerName, setBuyerName] = useState("");
   const [customsDeclNo, setCustoms] = useState("");
   const [truckPlate, setPlate] = useState("");
@@ -354,12 +404,15 @@ function ExportsPage({ canExport, exportShipments, onRun }: ParityProps) {
     <Page title="Export customs and logistics" subtitle="A shipment moves from the mine, onto the road, through the border, then to delivery. Freight posts when the border clears.">
       {canExport ? (
       <Form onSubmit={() => onRun("export", { buyerName, customsDeclNo, truckPlate, borderPost, tonnageMt: Number(tonnageMt), freightAfn: Number(freightAfn) })}>
-        <Field label="Buyer" value={buyerName} onChange={setBuyerName} />
+        <Select label="Buyer" value={buyerName} options={customers.map((item) => item.companyName)} onChange={setBuyerName} />
         <Field label="Customs declaration" value={customsDeclNo} onChange={setCustoms} />
-        <Field label="Truck plate" value={truckPlate} onChange={setPlate} />
+        <Field label="Truck plate" value={truckPlate} onChange={setPlate} list="export-plates" />
+        <datalist id="export-plates">
+          {[...new Set(tickets.map((ticket) => ticket.truckPlate).filter(Boolean))].slice(0, 40).map((plate) => <option key={plate} value={plate} />)}
+        </datalist>
         <Select label="Border" value={borderPost} options={["ISLAM_QALA", "TORGHUNDI"]} onChange={setBorder} />
-        <Field label="Tons" value={tonnageMt} onChange={setTons} />
-        <Field label="Freight AFN" value={freightAfn} onChange={setFreight} />
+        <Field label="Tons" value={tonnageMt} onChange={setTons} type="number" />
+        <Field label="Freight AFN" value={freightAfn} onChange={setFreight} type="number" />
         <button className="btn btn-primary self-end">Create shipment</button>
       </Form>
       ) : <Locked />}
@@ -413,7 +466,7 @@ function AccountingPage({ canFinance, glAccounts, journals, onRun }: ParityProps
         <Form onSubmit={() => onRun("journal", { debitAccountCode, creditAccountCode, amountAfn: Number(amountAfn), memo })}>
           <Select label="Debit" value={debitAccountCode} options={accountOptions(glAccounts)} onChange={setDebit} />
           <Select label="Credit" value={creditAccountCode} options={accountOptions(glAccounts)} onChange={setCredit} />
-          <Field label="Amount AFN" value={amountAfn} onChange={setAmount} />
+          <Field label="Amount AFN" value={amountAfn} onChange={setAmount} type="number" />
           <Field label="Memo" value={memo} onChange={setMemo} />
           <button className="btn btn-primary self-end">Post journal</button>
         </Form>
@@ -438,6 +491,7 @@ function AccountingPage({ canFinance, glAccounts, journals, onRun }: ParityProps
 }
 
 function ExpensesPage({ canFinance, glAccounts, mineExpenses, onRun }: ParityProps) {
+  const payees = [...new Set(mineExpenses.map((row) => row.payee).filter(Boolean))].slice(0, 40);
   const payAccounts = glAccounts.filter((row) => ["1000", "1010", "1020"].includes(row.code)).map((row) => row.code);
   const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
   const [description, setDescription] = useState("");
@@ -451,8 +505,11 @@ function ExpensesPage({ canFinance, glAccounts, mineExpenses, onRun }: ParityPro
         <Form onSubmit={() => onRun("expense", { category, description, payee, amountAfn: Number(amountAfn), paymentAccountCode, receiptRef })}>
           <Select label="Category" value={category} options={EXPENSE_CATEGORIES} onChange={setCategory} />
           <Field label="Description" value={description} onChange={setDescription} />
-          <Field label="Payee" value={payee} onChange={setPayee} />
-          <Field label="Amount AFN" value={amountAfn} onChange={setAmount} />
+          <Field label="Payee" value={payee} onChange={setPayee} list="expense-payees" />
+          <datalist id="expense-payees">
+            {payees.map((name) => <option key={name} value={name} />)}
+          </datalist>
+          <Field label="Amount AFN" value={amountAfn} onChange={setAmount} type="number" />
           <Select label="Paid from" value={paymentAccountCode} options={payAccounts.length ? payAccounts : ["1000", "1010", "1020"]} onChange={setAccount} />
           <Field label="Receipt" value={receiptRef} onChange={setReceipt} />
           <button className="btn btn-primary self-end">Record expense</button>
@@ -480,8 +537,8 @@ function SuppliersPage({ canFinance, supplierBills, onRun }: ParityProps) {
           <Form onSubmit={() => onRun("bill", { supplierName, category, amountAfn: Number(amountAfn), dueDate })}>
             <Field label="Supplier" value={supplierName} onChange={setSupplier} />
             <Select label="Category" value={category} options={["PACKAGING_BAGS", "POTASSIUM_IODATE", "DIESEL", "SPARE_PARTS", "OTHER"]} onChange={setCategory} />
-            <Field label="Amount AFN" value={amountAfn} onChange={setAmount} />
-            <Field label="Due date" value={dueDate} onChange={setDue} />
+            <Field label="Amount AFN" value={amountAfn} onChange={setAmount} type="number" />
+            <Field label="Due date" value={dueDate} onChange={setDue} type="date" />
             <button className="btn btn-primary self-end">Add bill</button>
           </Form>
           <Form onSubmit={() => onRun("pay-bill", { billNumber, paymentRef })}>
@@ -537,8 +594,8 @@ function ObligationsPage({ canFinance, glAccounts, governmentObligations, onRun 
           <Select label="Type" value={obligationType} options={["CASH_PAYMENT", "BUILD_PROJECT"]} onChange={setType} />
           <Select label="Category" value={category} options={["ROYALTY", "CSR", "ROAD", "CLINIC", "OTHER_GOV"]} onChange={setCategory} />
           <Field label="Ministry" value={ministryOrAgency} onChange={setMinistry} />
-          <Field label="Budget AFN" value={budgetOrDueAfn} onChange={setBudget} />
-          <Field label="Due date" value={dueDate} onChange={setDue} />
+          <Field label="Budget AFN" value={budgetOrDueAfn} onChange={setBudget} type="number" />
+          <Field label="Due date" value={dueDate} onChange={setDue} type="date" />
           <button className="btn btn-primary self-end">Add obligation</button>
         </Form>
       ) : <Locked />}
@@ -618,11 +675,30 @@ function Form({ children, onSubmit }: { children: React.ReactNode; onSubmit: () 
   );
 }
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+function Field({
+  label,
+  value,
+  onChange,
+  type = "text",
+  list,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: string;
+  list?: string;
+}) {
   return (
     <label className="block space-y-1">
       <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{label}</span>
-      <input className="field w-full text-xs" value={value} onChange={(event) => onChange(event.target.value)} />
+      <input
+        className="field w-full text-xs"
+        type={type}
+        value={value}
+        list={list}
+        step={type === "number" ? "any" : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
     </label>
   );
 }

@@ -81,7 +81,11 @@ async function createSale(pool: Pool, userId: string | null, body: Record<string
   const grade = gradeOf(body.saltGrade);
   const qty = positive(body.quantityMt, "Quantity");
   const price = positive(body.unitPriceAfn, "Price");
-  const cash = body.payment === "CASH";
+  const payment = String(body.payment || "CREDIT");
+  const paidNow = payment === "CASH" || payment === "BANK_TRANSFER" || payment === "HAWALA";
+  const debitAccount = payment === "CASH" ? "1000" : payment === "BANK_TRANSFER" ? "1010" : payment === "HAWALA" ? "1020" : "1200";
+  const hawalaRef = payment === "HAWALA" ? text(body.hawalaRef) : "";
+  const linkedTicket = String(body.ticketNumber || "").trim();
   const customer = erpStore.customers.find((item) => item.companyName === customerName);
   if (!customer) throw new Error("Add the buyer before recording a sale.");
   const dbCustomer = await pool.query("SELECT id FROM customers WHERE code = $1", [customer.code]);
@@ -89,32 +93,39 @@ async function createSale(pool: Pool, userId: string | null, body: Record<string
   const total = Math.round(qty * price);
   const fx = await exchange(pool);
   const invoiceNumber = nextCode("INV", erpStore.invoices.map((item) => item.invoiceNumber));
+  let ticketId: string | null = null;
+  if (linkedTicket) {
+    const ticket = await pool.query("SELECT id FROM weighbridge_tickets WHERE ticket_number = $1", [linkedTicket]);
+    if (!ticket.rows[0]) throw new Error("That kanta ticket was not found.");
+    ticketId = String(ticket.rows[0].id);
+  }
   await pool.query(
     `INSERT INTO invoices (
-       invoice_number, customer_id, currency, exchange_rate_id, locked_usd_to_afn,
+       invoice_number, customer_id, ticket_id, currency, exchange_rate_id, locked_usd_to_afn,
        unit_price, quantity_mt, subtotal_amount, paid_afn, status, issued_by
-     ) VALUES ($1,$2,'AFN',$3,$4,$5,$6,$7,$8,$9,$10)`,
+     ) VALUES ($1,$2,$3,'AFN',$4,$5,$6,$7,$8,$9,$10,$11)`,
     [
       invoiceNumber,
       dbCustomer.rows[0].id,
+      ticketId,
       fx.id,
       fx.rate,
       price,
       qty,
       total,
-      cash ? total : 0,
-      cash ? "PAID" : "ISSUED",
+      paidNow ? total : 0,
+      paidNow ? "PAID" : "ISSUED",
       userId,
     ]
   );
-  await postJournal(pool, userId, cash ? "1000" : "1200", "4000", total, `Spot sale ${invoiceNumber} — ${customerName}`);
-  if (cash) {
+  await postJournal(pool, userId, debitAccount, "4000", total, `Spot sale ${invoiceNumber} — ${customerName}`);
+  if (paidNow) {
     await ledger(pool, userId, {
       entryType: "RECEIVABLE_PAYMENT",
       counterparty: customerName,
       amount: total,
-      method: "CASH",
-      reference: invoiceNumber,
+      method: payment === "BANK_TRANSFER" ? "BANK_TRANSFER" : payment === "HAWALA" ? "HAWALA" : "CASH",
+      reference: hawalaRef || invoiceNumber,
     });
   } else {
     await pool.query("UPDATE customers SET outstanding_afn = outstanding_afn + $2 WHERE code = $1", [customer.code, total]);
@@ -134,28 +145,30 @@ async function createSale(pool: Pool, userId: string | null, body: Record<string
   erpStore.invoices.unshift({
     id: `inv-${invoiceNumber}`,
     invoiceNumber,
-    ticketNumber: "",
+    ticketNumber: linkedTicket,
     customerName,
     quantityMt: qty,
     totalAfn: total,
-    paidAfn: cash ? total : 0,
+    paidAfn: paidNow ? total : 0,
     lockedUsdToAfn: fx.rate,
-    status: cash ? "PAID" : "ISSUED",
+    status: paidNow ? "PAID" : "ISSUED",
     issuedAt: new Date().toISOString(),
   });
   persistErpStore(false);
-  return cash ? `Recorded cash sale ${invoiceNumber}.` : `Recorded credit sale ${invoiceNumber}.`;
+  return paidNow ? `Recorded paid sale ${invoiceNumber}.` : `Recorded credit sale ${invoiceNumber}.`;
 }
 
 async function addCustomer(pool: Pool, body: Record<string, unknown>) {
   const companyName = text(body.companyName);
   const phone = String(body.phone || "").trim();
+  const contactName = String(body.contactName || "").trim();
+  const address = String(body.address || "").trim();
   const customerType = CUSTOMER_TYPES.has(String(body.customerType)) ? String(body.customerType) : "WHOLESALER";
   const code = nextCode("CUS-HRT", erpStore.customers.map((item) => item.code));
   await pool.query(
-    `INSERT INTO customers (code, company_name, phone, customer_type, credit_limit_afn, outstanding_afn, preferred_currency)
-     VALUES ($1,$2,$3,$4,0,0,'AFN')`,
-    [code, companyName, phone || null, customerType]
+    `INSERT INTO customers (code, company_name, contact_name, phone, address_herat, customer_type, credit_limit_afn, outstanding_afn, preferred_currency)
+     VALUES ($1,$2,$3,$4,$5,$6,0,0,'AFN')`,
+    [code, companyName, contactName || null, phone || null, address || null, customerType]
   );
   const customer: CustomerAccount = {
     id: `cust-${code}`,

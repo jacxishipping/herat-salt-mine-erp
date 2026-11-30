@@ -350,14 +350,14 @@ export function ErpShell() {
       | "qrPayloadHash"
       | "syncedAt"
       | "syncState"
-    >
+    > & { ticketNumber?: string }
   ) {
     if (!effectiveOnline) {
       const netWeightKg = input.grossWeightKg - input.tareWeightKg;
       const offlineTicket: WeighbridgeTicket = {
         ...input,
         id: `offline-${input.clientSyncId.slice(0, 8)}`,
-        ticketNumber: `KNT-OFF-${Math.floor(1000 + Math.random() * 9000)}`,
+        ticketNumber: input.ticketNumber || `KNT-OFF-${Math.floor(1000 + Math.random() * 9000)}`,
         netWeightKg,
         qrPayloadHash: `OFFLINE-${input.clientSyncId.slice(0, 12).toUpperCase()}`,
         syncState: "PENDING_SYNC",
@@ -374,10 +374,10 @@ export function ErpShell() {
       headers: authHeaders(),
       body: JSON.stringify({ ticket: input, actorRole: role }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast("Weighbridge ticket issued & QR sealed");
-    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Ticket was not issued");
+    await loadErpState();
+    showToast("Weighbridge ticket issued & QR sealed");
   }
 
   async function handleVoidAction(
@@ -1006,6 +1006,9 @@ export function ErpShell() {
               usdToAfn={usdToAfn}
               role={role}
               tickets={tickets}
+              customers={customers}
+              zones={zones}
+              scaleDeviceId={appSettings.scaleDeviceId}
               onCreateTicket={handleCreateTicket}
               onVoidAction={handleVoidAction}
             />
@@ -1076,6 +1079,8 @@ export function ErpShell() {
               customers={customers}
               contracts={contracts}
               invoices={invoices}
+              tickets={tickets}
+              zones={zones}
               glAccounts={glAccounts}
               journals={journals}
               supplierBills={supplierBills}
@@ -1109,6 +1114,7 @@ export function ErpShell() {
             <div className="space-y-4">
             <LaborDesk
               records={payrollRecords}
+              zones={zones}
               canPayroll={perms.canManagePayroll}
               canFinance={perms.canManageFinance}
               onRun={runOperation}

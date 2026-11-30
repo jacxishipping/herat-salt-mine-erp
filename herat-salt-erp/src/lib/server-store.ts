@@ -8,6 +8,7 @@ import {
   maxTicketSequence,
   persistExtractionLogPg,
   persistFinancialEntryPg,
+  getPgPool,
   persistWeighbridgeTicketPg,
   voidWeighbridgeTicketPg,
 } from "@/lib/db";
@@ -879,11 +880,28 @@ async function nextTicketNumber(): Promise<string> {
   return `KNT-${new Date().getUTCFullYear()}-${String(max + 1).padStart(6, "0")}`;
 }
 
+async function resolveTicketNumber(requested: string | undefined): Promise<string> {
+  const serial = String(requested || "").trim();
+  if (!serial) return nextTicketNumber();
+  if (serial.length < 3 || serial.length > 32 || !/^[A-Za-z0-9][A-Za-z0-9./-]*$/.test(serial)) {
+    throw new Error("Write the scale serial as it appears on the kanta slip.");
+  }
+  if (erpStore.weighbridgeTickets.some((ticket) => ticket.ticketNumber === serial)) {
+    throw new Error("That scale serial is already on a ticket.");
+  }
+  const pool = getPgPool();
+  if (pool) {
+    const hit = await pool.query("SELECT 1 FROM weighbridge_tickets WHERE ticket_number = $1", [serial]);
+    if (hit.rowCount) throw new Error("That scale serial is already on a ticket.");
+  }
+  return serial;
+}
+
 export async function addWeighbridgeTicketServer(
   input: Omit<
     WeighbridgeTicket,
     "id" | "ticketNumber" | "netWeightKg" | "qrPayloadHash" | "syncedAt" | "syncState"
-  >,
+  > & { ticketNumber?: string },
   actor: StoreActor
 ): Promise<WeighbridgeTicket> {
   assertCan(
@@ -910,7 +928,7 @@ export async function addWeighbridgeTicketServer(
 
   const netWeightKg = grossWeightKg - tareWeightKg;
   const weighOutAt = input.weighOutAt || new Date().toISOString();
-  const ticketNumber = await nextTicketNumber();
+  const ticketNumber = await resolveTicketNumber(input.ticketNumber);
   const qrPayloadHash = generateQrHash({
     ticketNumber,
     truckPlate: requireText(input.truckPlate, "Truck plate"),

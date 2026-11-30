@@ -13,8 +13,10 @@ import {
 } from "lucide-react";
 import {
   CurrencyCode,
+  CustomerAccount,
   DestinationType,
   LangCode,
+  MineZone,
   SaltGrade,
   TicketDirection,
   TicketStatus,
@@ -34,6 +36,9 @@ interface WeighbridgeModuleProps {
   usdToAfn: number;
   role: UserRole;
   tickets: WeighbridgeTicket[];
+  customers?: CustomerAccount[];
+  zones?: MineZone[];
+  scaleDeviceId?: string;
   onCreateTicket: (
     ticket: Omit<
       WeighbridgeTicket,
@@ -43,7 +48,7 @@ interface WeighbridgeModuleProps {
       | "qrPayloadHash"
       | "syncedAt"
       | "syncState"
-    >
+    > & { ticketNumber?: string }
   ) => Promise<void>;
   onVoidAction: (
     ticketId: string,
@@ -59,6 +64,9 @@ export function WeighbridgeModule({
   usdToAfn,
   role,
   tickets,
+  customers = [],
+  zones = [],
+  scaleDeviceId = "KANTA-GHR-01",
   onCreateTicket,
   onVoidAction,
 }: WeighbridgeModuleProps) {
@@ -76,22 +84,23 @@ export function WeighbridgeModule({
   // Form State
   const [direction, setDirection] =
     useState<TicketDirection>("OUTBOUND_DISPATCH");
-  const [truckPlate, setTruckPlate] = useState("HRT-62910");
+  const [scaleSerial, setScaleSerial] = useState("");
+  const [weighAt, setWeighAt] = useState(() => localDateTimeValue(new Date()));
+  const [truckPlate, setTruckPlate] = useState("");
   const [driverName, setDriverName] = useState("");
   const [driverTazkira, setDriverTazkira] = useState("");
   const [counterpartyName, setCounterpartyName] = useState("");
-  const [saltGrade, setSaltGrade] = useState<SaltGrade>("REFINED_IODIZED_25KG");
+  const [zoneCode, setZoneCode] = useState(zones[0]?.code || "GHR-PIT-01");
+  const [saltGrade, setSaltGrade] = useState<SaltGrade>("INDUSTRIAL_RAW_ROCK");
   const [destinationType, setDestinationType] =
-    useState<DestinationType>("ISLAM_QALA_EXPORT");
-  const [destinationDetail, setDestinationDetail] = useState(
-    "Islam Qala Border Customs Gate"
-  );
-  const [grossWeightKg, setGrossWeightKg] = useState<number>(38500);
-  const [tareWeightKg, setTareWeightKg] = useState<number>(13500);
-  const [unitPriceAfnPerMt, setUnitPriceAfnPerMt] = useState<number>(6800);
+    useState<DestinationType>("HERAT_LOCAL");
+  const [destinationDetail, setDestinationDetail] = useState("");
+  const [grossWeightKg, setGrossWeightKg] = useState("");
+  const [tareWeightKg, setTareWeightKg] = useState("");
+  const [unitPriceAfnPerMt, setUnitPriceAfnPerMt] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<
-    "CASH" | "BANK_TRANSFER" | "HAWALA"
-  >("HAWALA");
+    "" | "CASH" | "BANK_TRANSFER" | "HAWALA"
+  >("");
   const [hawalaRef, setHawalaRef] = useState("");
 
   async function captureLiveKantaScale() {
@@ -99,16 +108,18 @@ export function WeighbridgeModule({
       const res = await fetch("http://127.0.0.1:4100/weight");
       if (!res.ok) throw new Error("Bridge offline");
       const data = await res.json();
-      setGrossWeightKg(data.weightKg);
+      setGrossWeightKg(String(data.weightKg));
       setScaleStatus(`Locked ${data.weightKg} kg from ${data.scaleDeviceId} (${data.mode})`);
     } catch {
-      const simWeight = 37800 + Math.floor(Math.random() * 1600);
-      setGrossWeightKg(simWeight);
-      setScaleStatus(`Locked ${simWeight} kg (RS-232 Simulated Bridge)`);
+      setScaleStatus("The scale bridge is not connected. Type the gross weight from the slip.");
     }
   }
 
-  const netKg = Math.max(0, grossWeightKg - tareWeightKg);
+  const grossKg = Number(grossWeightKg) || 0;
+  const tareKg = Number(tareWeightKg) || 0;
+  const pricePerMt = Number(unitPriceAfnPerMt) || 0;
+  const netKg = Math.max(0, grossKg - tareKg);
+  const slipTotal = (netKg / 1000) * pricePerMt;
   const [targetMarginPct, setTargetMarginPct] = useState<number>(25);
 
   const liveQuote = useMemo(
@@ -138,43 +149,80 @@ export function WeighbridgeModule({
     });
   }, [tickets, searchQuery, statusFilter]);
 
+  const knownPlates = uniqueValues(tickets.map((ticket) => ticket.truckPlate));
+  const knownDrivers = uniqueValues(tickets.map((ticket) => ticket.driverName));
+  const knownBuyers = uniqueValues([
+    ...customers.map((customer) => customer.companyName),
+    ...tickets.map((ticket) => ticket.counterpartyName),
+  ]);
+
+  function chooseDriver(name: string) {
+    setDriverName(name);
+    const known = tickets.find((ticket) => ticket.driverName === name && ticket.driverTazkira);
+    if (known) setDriverTazkira(known.driverTazkira);
+  }
+
+  function chooseBuyer(name: string) {
+    setCounterpartyName(name);
+    if (pricePerMt > 0) return;
+    const last = tickets.find((ticket) => ticket.counterpartyName === name && ticket.unitPriceAfnPerMt > 0);
+    if (last) setUnitPriceAfnPerMt(String(last.unitPriceAfnPerMt));
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
-    if (grossWeightKg <= tareWeightKg) {
-      setErrorMsg("Gross weight must be greater than Tare weight.");
+    if (grossKg <= tareKg || tareKg <= 0) {
+      setErrorMsg("Gross weight must be greater than tare weight.");
+      return;
+    }
+    const weighed = new Date(weighAt);
+    if (Number.isNaN(weighed.getTime())) {
+      setErrorMsg("Write the weigh date and time from the slip.");
       return;
     }
 
-    await onCreateTicket({
-      clientSyncId: crypto.randomUUID(),
-      direction,
-      status: "ACTIVE",
-      truckPlate: truckPlate.trim(),
-      driverName: driverName.trim(),
-      driverTazkira: driverTazkira.trim(),
-      counterpartyName: counterpartyName.trim(),
-      paymentMethod,
-      hawalaRef: paymentMethod === "HAWALA" ? hawalaRef.trim() : undefined,
-      zoneCode: "GHR-PIT-01",
-      saltGrade,
-      destinationType,
-      destinationDetail: destinationDetail.trim(),
-      grossWeightKg,
-      tareWeightKg,
-      unitPriceAfnPerMt,
-      lockedUsdToAfn: usdToAfn,
-      scaleDeviceId: "KANTA-GHR-01",
-      weighOutAt: new Date().toISOString(),
-      operatorName: t.roles[role],
-      offlineCreatedAt: new Date().toISOString(),
-    });
+    try {
+      await onCreateTicket({
+        clientSyncId: crypto.randomUUID(),
+        ticketNumber: scaleSerial.trim() || undefined,
+        direction,
+        status: "ACTIVE",
+        truckPlate: truckPlate.trim(),
+        driverName: driverName.trim(),
+        driverTazkira: driverTazkira.trim(),
+        counterpartyName: counterpartyName.trim(),
+        paymentMethod: paymentMethod || undefined,
+        hawalaRef: paymentMethod === "HAWALA" ? hawalaRef.trim() : undefined,
+        zoneCode,
+        saltGrade,
+        destinationType,
+        destinationDetail: destinationDetail.trim(),
+        grossWeightKg: grossKg,
+        tareWeightKg: tareKg,
+        unitPriceAfnPerMt: pricePerMt,
+        lockedUsdToAfn: usdToAfn,
+        scaleDeviceId,
+        weighOutAt: weighed.toISOString(),
+        operatorName: t.roles[role],
+        offlineCreatedAt: weighed.toISOString(),
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Ticket was not issued.");
+      return;
+    }
 
     setShowForm(false);
+    setScaleSerial("");
+    setTruckPlate("");
     setDriverName("");
     setDriverTazkira("");
     setCounterpartyName("");
+    setGrossWeightKg("");
+    setTareWeightKg("");
+    setUnitPriceAfnPerMt("");
     setHawalaRef("");
+    setDestinationDetail("");
   }
 
   async function handleVoidClick(
@@ -246,6 +294,26 @@ export function WeighbridgeModule({
       {showForm && perms.canCreateWeighbridge && (
         <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Field label={t.weighbridge.scaleSerial}>
+              <input
+                value={scaleSerial}
+                onChange={(e) => setScaleSerial(e.target.value)}
+                className="field w-full mono"
+                placeholder="32AG2W-3214"
+                maxLength={32}
+              />
+            </Field>
+
+            <Field label={t.weighbridge.weighTime}>
+              <input
+                type="datetime-local"
+                required
+                value={weighAt}
+                onChange={(e) => setWeighAt(e.target.value)}
+                className="field w-full"
+              />
+            </Field>
+
             <Field label={t.weighbridge.direction}>
               <select
                 value={direction}
@@ -263,18 +331,25 @@ export function WeighbridgeModule({
                 value={truckPlate}
                 onChange={(e) => setTruckPlate(e.target.value)}
                 className="field w-full mono"
-                placeholder="HRT-48291"
+                list="kanta-plates"
+                placeholder="Plate on the slip"
               />
+              <datalist id="kanta-plates">
+                {knownPlates.map((plate) => <option key={plate} value={plate} />)}
+              </datalist>
             </Field>
 
             <Field label={t.weighbridge.driverName}>
               <input
                 required
                 value={driverName}
-                onChange={(e) => setDriverName(e.target.value)}
+                onChange={(e) => chooseDriver(e.target.value)}
                 className="field w-full"
-                placeholder="e.g. Bismillah Khan"
+                list="kanta-drivers"
               />
+              <datalist id="kanta-drivers">
+                {knownDrivers.map((name) => <option key={name} value={name} />)}
+              </datalist>
             </Field>
 
             <Field label={t.weighbridge.driverTazkira}>
@@ -291,10 +366,24 @@ export function WeighbridgeModule({
               <input
                 required
                 value={counterpartyName}
-                onChange={(e) => setCounterpartyName(e.target.value)}
+                onChange={(e) => chooseBuyer(e.target.value)}
                 className="field w-full"
-                placeholder="Herat / Export Buyer"
+                list="kanta-buyers"
               />
+              <datalist id="kanta-buyers">
+                {knownBuyers.map((name) => <option key={name} value={name} />)}
+              </datalist>
+            </Field>
+
+            <Field label={t.weighbridge.zone}>
+              <select value={zoneCode} onChange={(e) => setZoneCode(e.target.value)} className="field w-full">
+                {zones.length === 0 ? <option value="GHR-PIT-01">GHR-PIT-01</option> : null}
+                {zones.map((zone) => (
+                  <option key={zone.code} value={zone.code}>
+                    {zone.code} — {lang === "fa" ? zone.nameFa : lang === "ps" ? zone.namePs : zone.nameEn}
+                  </option>
+                ))}
+              </select>
             </Field>
 
             <Field label={t.weighbridge.saltGrade}>
@@ -329,7 +418,6 @@ export function WeighbridgeModule({
 
             <Field label={t.weighbridge.destinationDetail}>
               <input
-                required
                 value={destinationDetail}
                 onChange={(e) => setDestinationDetail(e.target.value)}
                 className="field w-full"
@@ -340,9 +428,10 @@ export function WeighbridgeModule({
               <input
                 type="number"
                 required
-                min={1000}
+                min={1}
+                step="0.01"
                 value={grossWeightKg}
-                onChange={(e) => setGrossWeightKg(Number(e.target.value))}
+                onChange={(e) => setGrossWeightKg(e.target.value)}
                 className="field w-full mono"
               />
             </Field>
@@ -351,9 +440,10 @@ export function WeighbridgeModule({
               <input
                 type="number"
                 required
-                min={500}
+                min={1}
+                step="0.01"
                 value={tareWeightKg}
-                onChange={(e) => setTareWeightKg(Number(e.target.value))}
+                onChange={(e) => setTareWeightKg(e.target.value)}
                 className="field w-full mono"
               />
             </Field>
@@ -371,24 +461,29 @@ export function WeighbridgeModule({
             <Field label={t.weighbridge.unitPriceAfn}>
               <input
                 type="number"
-                required
                 min={0}
+                step="0.01"
                 value={unitPriceAfnPerMt}
-                onChange={(e) => setUnitPriceAfnPerMt(Number(e.target.value))}
+                onChange={(e) => setUnitPriceAfnPerMt(e.target.value)}
                 className="field w-full mono"
               />
+            </Field>
+
+            <Field label={t.weighbridge.ticketTotal}>
+              <div className="field w-full mono font-semibold">
+                {formatCurrency(slipTotal, currency, usdToAfn)}
+              </div>
             </Field>
 
             <Field label={t.weighbridge.paymentMethod}>
               <select
                 value={paymentMethod}
                 onChange={(e) =>
-                  setPaymentMethod(
-                    e.target.value as "CASH" | "BANK_TRANSFER" | "HAWALA"
-                  )
+                  setPaymentMethod(e.target.value as "" | "CASH" | "BANK_TRANSFER" | "HAWALA")
                 }
                 className="field w-full"
               >
+                <option value="">{t.weighbridge.unpaid}</option>
                 <option value="CASH">{t.common.cash}</option>
                 <option value="BANK_TRANSFER">{t.common.bankTransfer}</option>
                 <option value="HAWALA">{t.common.hawala}</option>
@@ -434,7 +529,7 @@ export function WeighbridgeModule({
               </label>
               <button
                 type="button"
-                onClick={() => setUnitPriceAfnPerMt(liveQuote.finalUnitPriceAfn)}
+                onClick={() => setUnitPriceAfnPerMt(String(liveQuote.finalUnitPriceAfn))}
                 className="btn py-1 px-2.5 text-xs"
               >
                 Apply Auto-Price
@@ -728,6 +823,15 @@ export function WeighbridgeModule({
       )}
     </div>
   );
+}
+
+function localDateTimeValue(date: Date) {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
+function uniqueValues(values: string[]) {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))].slice(0, 80);
 }
 
 function Field({
