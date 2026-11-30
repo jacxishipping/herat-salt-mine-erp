@@ -753,6 +753,8 @@ public sealed partial class PostgresLedger
             var info = Uri.UnescapeDataString(uri.UserInfo);
             var colon = info.IndexOf(':');
             if (colon <= 0 || colon >= info.Length - 1) return null;
+            var remote = uri.Query.Contains("sslmode=require", StringComparison.OrdinalIgnoreCase)
+                || uri.Query.Contains("sslmode=verify", StringComparison.OrdinalIgnoreCase);
             var builder = new NpgsqlConnectionStringBuilder
             {
                 Host = uri.Host,
@@ -760,8 +762,9 @@ public sealed partial class PostgresLedger
                 Database = uri.AbsolutePath.Trim('/'),
                 Username = info[..colon],
                 Password = info[(colon + 1)..],
-                Timeout = 3,
-                CommandTimeout = 10,
+                SslMode = remote ? SslMode.Require : SslMode.Prefer,
+                Timeout = remote ? 15 : 3,
+                CommandTimeout = remote ? 30 : 10,
                 Pooling = true
             };
             return string.IsNullOrWhiteSpace(builder.Database) ? null : builder.ConnectionString;

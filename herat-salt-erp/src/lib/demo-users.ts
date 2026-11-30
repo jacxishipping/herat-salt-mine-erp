@@ -14,7 +14,7 @@ export interface DemoUser {
 export const DEMO_USERS: Record<string, DemoUser> = {
   "owner@heratsalt.af": {
     id: "usr-01",
-    fullName: "Haji Abdul Rahim (MD)",
+    fullName: "Abdul Hameed Faizi",
     role: "MINE_OWNER",
     preferredLang: "fa",
   },

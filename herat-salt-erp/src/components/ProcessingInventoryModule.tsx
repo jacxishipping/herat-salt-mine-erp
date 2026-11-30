@@ -10,6 +10,7 @@ import {
   UserRole,
   Warehouse,
   WarehouseStockItem,
+  WeighbridgeTicket,
 } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { Phase2Dict } from "@/lib/i18n-phase2";
@@ -23,6 +24,7 @@ interface ProcessingInventoryModuleProps {
   role: UserRole;
   warehouses: Warehouse[];
   warehouseStock: WarehouseStockItem[];
+  tickets?: WeighbridgeTicket[];
   inventoryTransfers?: InventoryTransfer[];
   processingBatches: ProcessingBatch[];
   onCreateBatch: (
@@ -40,6 +42,7 @@ export function ProcessingInventoryModule({
   role,
   warehouses,
   warehouseStock,
+  tickets = [],
   inventoryTransfers = [],
   processingBatches,
   onCreateBatch,
@@ -219,6 +222,8 @@ export function ProcessingInventoryModule({
           </div>
         </form>
       )}
+
+      <DispatchedSalt tickets={tickets} gradeLabel={(grade) => t.grades[grade]} />
 
       {/* Warehouse Stockpile Cards */}
       <div className="space-y-3">
@@ -471,6 +476,75 @@ export function ProcessingInventoryModule({
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function DispatchedSalt({
+  tickets,
+  gradeLabel,
+}: {
+  tickets: WeighbridgeTicket[];
+  gradeLabel: (grade: WeighbridgeTicket["saltGrade"]) => string;
+}) {
+  const rows = new Map<
+    string,
+    { buyer: string; grade: string; loads: number; netKg: number; valueAfn: number }
+  >();
+  for (const ticket of tickets) {
+    if (ticket.status === "VOIDED") continue;
+    const buyer = ticket.counterpartyName || "Unknown buyer";
+    const key = `${buyer}|${ticket.saltGrade}`;
+    const row = rows.get(key) || {
+      buyer,
+      grade: gradeLabel(ticket.saltGrade),
+      loads: 0,
+      netKg: 0,
+      valueAfn: 0,
+    };
+    row.loads += 1;
+    row.netKg += ticket.netWeightKg;
+    row.valueAfn += (ticket.netWeightKg / 1000) * (ticket.unitPriceAfnPerMt || 0);
+    rows.set(key, row);
+  }
+  const list = [...rows.values()].sort((a, b) => b.netKg - a.netKg);
+  const totalKg = list.reduce((sum, row) => sum + row.netKg, 0);
+
+  return (
+    <div className="surface overflow-hidden">
+      <div
+        className="px-4 py-3 flex items-center justify-between"
+        style={{ borderBottom: "1px solid var(--border-hair)" }}
+      >
+        <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+          Dispatched salt
+        </span>
+        <span className="mono text-xs">{formatNumber(totalKg / 1000, 2)} MT</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-start text-xs">
+          <thead>
+            <tr style={{ color: "var(--text-muted)" }}>
+              <th className="px-4 py-2 font-medium">Buyer</th>
+              <th className="px-4 py-2 font-medium">Grade</th>
+              <th className="px-4 py-2 font-medium">Loads</th>
+              <th className="px-4 py-2 font-medium">Net MT</th>
+              <th className="px-4 py-2 font-medium">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((row) => (
+              <tr key={`${row.buyer}-${row.grade}`} style={{ borderTop: "1px solid var(--border-hair)" }}>
+                <td className="px-4 py-2">{row.buyer}</td>
+                <td className="px-4 py-2">{row.grade}</td>
+                <td className="px-4 py-2 mono">{row.loads}</td>
+                <td className="px-4 py-2 mono">{formatNumber(row.netKg / 1000, 2)}</td>
+                <td className="px-4 py-2 mono">{formatNumber(row.valueAfn, 0)} ؋</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

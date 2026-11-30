@@ -24,6 +24,7 @@ import {
   HseIncident,
   InventoryTransfer,
   InvoiceRecord,
+  MineExpense,
   MineZone,
   MompRoyaltyAssessment,
   PpeIssuance,
@@ -57,6 +58,7 @@ export interface ErpServerState {
   attendanceRecords: AttendanceRecord[];
   ppeIssuances: PpeIssuance[];
   hseIncidents: HseIncident[];
+  mineExpenses: MineExpense[];
 }
 
 export function generateQrHash(payload: {
@@ -719,6 +721,7 @@ const initialState: ErpServerState = {
       inspector: "Dr. Zabiullah Rahimi",
     },
   ],
+  mineExpenses: [],
 };
 
 const STORE_PATH = path.join(process.cwd(), "data", "erp-store.json");
@@ -773,6 +776,7 @@ function loadPersistedState(): ErpServerState {
     state = structuredClone(initialState);
   }
   if (containsDemo(state)) stripDemo(state);
+  if (!Array.isArray(state.mineExpenses)) state.mineExpenses = [];
   return state;
 }
 

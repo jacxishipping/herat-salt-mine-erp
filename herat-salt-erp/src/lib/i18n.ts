@@ -16,6 +16,7 @@ export interface TranslationDict {
     extraction: string;
     processing: string;
     finance: string;
+    reports: string;
     hrHse: string;
     auditLogs: string;
   };
@@ -143,6 +144,7 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       extraction: "Extraction & Fleet",
       processing: "Processing & Inventory",
       finance: "Finance, Hawala & MoMP",
+      reports: "Stock & Reports",
       hrHse: "HR, Payroll & HSE",
       auditLogs: "Immutable Audit Log",
     },
@@ -296,6 +298,7 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       extraction: "استخراج و ماشین‌آلات",
       processing: "پروسس و گدام‌داری",
       finance: "مالی، حواله و وزارت معادن",
+      reports: "موجودی و گزارش‌ها",
       hrHse: "منابع بشری، معاشات و ایمنی",
       auditLogs: "ثبت وقایع غیرقابل تغییر",
     },
@@ -449,6 +452,7 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       extraction: "استخراج او ماشینري",
       processing: "پروسس او ګودام",
       finance: "مالي، حواله او کانونو وزارت",
+      reports: "زېرمه او راپورونه",
       hrHse: "بشري سرچینې، معاشونه او خوندیتوب",
       auditLogs: "نه بدلیدونکی تفتیش ثبت",
     },

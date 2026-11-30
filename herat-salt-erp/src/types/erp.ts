@@ -246,6 +246,17 @@ export interface MompRoyaltyAssessment {
   status: "PENDING" | "FILED" | "PAID";
 }
 
+export interface MineExpense {
+  expenseCode: string;
+  category: string;
+  description: string;
+  payee: string;
+  amountAfn: number;
+  paymentAccountCode: string;
+  receiptRef: string;
+  recordedAt: string;
+}
+
 export interface EmployeePayrollRecord {
   id: string;
   employeeCode: string;

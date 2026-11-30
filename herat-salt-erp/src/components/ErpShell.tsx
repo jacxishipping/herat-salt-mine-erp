@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  BarChart3,
   Factory,
   HardHat,
   KeyRound,
@@ -28,6 +29,7 @@ import {
   InventoryTransfer,
   InvoiceRecord,
   LangCode,
+  MineExpense,
   MineZone,
   MompRoyaltyAssessment,
   PpeIssuance,
@@ -54,6 +56,7 @@ import { WeighbridgeModule } from "./WeighbridgeModule";
 import { ExtractionModule } from "./ExtractionModule";
 import { ProcessingInventoryModule } from "./ProcessingInventoryModule";
 import { FinanceSalesModule } from "./FinanceSalesModule";
+import { ReportsModule } from "./ReportsModule";
 import { HrHseModule } from "./HrHseModule";
 import { AuditLogModule } from "./AuditLogModule";
 import { LoginModal } from "./LoginModal";
@@ -64,6 +67,7 @@ type ActiveTab =
   | "extraction"
   | "processing"
   | "finance"
+  | "reports"
   | "hr_hse"
   | "audit";
 
@@ -100,6 +104,7 @@ export function ErpShell() {
   const [contracts, setContracts] = useState<TonnageContract[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [financialLedger, setFinancialLedger] = useState<FinancialEntry[]>([]);
+  const [mineExpenses, setMineExpenses] = useState<MineExpense[]>([]);
   const [mompRoyalties, setMompRoyalties] = useState<MompRoyaltyAssessment[]>([]);
   const [payrollRecords, setPayrollRecords] = useState<EmployeePayrollRecord[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
@@ -185,6 +190,7 @@ export function ErpShell() {
       setContracts(data.contracts || []);
       setInvoices(data.invoices || []);
       setFinancialLedger(data.financialLedger || []);
+      setMineExpenses(data.mineExpenses || []);
       setMompRoyalties(data.mompRoyalties || []);
       setPayrollRecords(data.payrollRecords || []);
       setPpeIssuances(data.ppeIssuances || []);
@@ -580,6 +586,8 @@ export function ErpShell() {
       ? t.nav.processing
       : activeTab === "finance"
       ? t.nav.finance
+      : activeTab === "reports"
+      ? t.nav.reports
       : activeTab === "hr_hse"
       ? t.nav.hrHse
       : t.nav.auditLogs;
@@ -653,6 +661,12 @@ export function ErpShell() {
             onClick={() => setActiveTab("finance")}
             icon={<Landmark className="h-3.5 w-3.5" />}
             label={t.nav.finance}
+          />
+          <NavBtn
+            active={activeTab === "reports"}
+            onClick={() => setActiveTab("reports")}
+            icon={<BarChart3 className="h-3.5 w-3.5" />}
+            label={t.nav.reports}
           />
           <NavBtn
             active={activeTab === "hr_hse"}
@@ -886,10 +900,19 @@ export function ErpShell() {
               role={role}
               warehouses={warehouses}
               warehouseStock={warehouseStock}
+              tickets={tickets}
               inventoryTransfers={inventoryTransfers}
               processingBatches={processingBatches}
               onCreateBatch={handleCreateBatch}
               onCreateTransfer={handleCreateTransfer}
+            />
+          )}
+          {role && activeTab === "reports" && (
+            <ReportsModule
+              role={role}
+              tickets={tickets}
+              customers={customers}
+              mineExpenses={mineExpenses}
             />
           )}
           {role && activeTab === "finance" && (

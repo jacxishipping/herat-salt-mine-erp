@@ -197,5 +197,5 @@ test("API integration: Weighbridge RBAC voiding, Processing stock, & Auth JWT", 
   assert.equal(ownerApproveRes.status, 200);
   const voidedData = await ownerApproveRes.json();
   assert.equal(voidedData.ticket.status, "VOIDED");
-  assert.equal(voidedData.ticket.voidApprovedBy, "Haji Abdul Rahim (MD)");
+  assert.equal(voidedData.ticket.voidApprovedBy, "Abdul Hameed Faizi");
 });

@@ -465,7 +465,7 @@ public sealed class ErpDataService
         },
         Operators = new()
         {
-            new() { Email = "owner@heratsalt.af", FullName = "Haji Abdul Rahim (MD)", Role = UserRole.MINE_OWNER, IsActive = true },
+            new() { Email = "owner@heratsalt.af", FullName = "Abdul Hameed Faizi", Role = UserRole.MINE_OWNER, IsActive = true },
             new() { Email = "ops@heratsalt.af", FullName = "Eng. Ahmadullah Noori", Role = UserRole.SITE_OPS_MANAGER, IsActive = true },
             new() { Email = "kanta@heratsalt.af", FullName = "Fardin Ahmadi", Role = UserRole.WEIGHBRIDGE_CLERK, IsActive = true },
             new() { Email = "warehouse@heratsalt.af", FullName = "Eng. Jawid Sadat", Role = UserRole.WAREHOUSE_OFFICER, IsActive = true },

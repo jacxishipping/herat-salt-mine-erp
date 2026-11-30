@@ -193,7 +193,7 @@ export async function reconcileStore(store: ErpServerState): Promise<boolean> {
 async function pullOperations(store: ErpServerState) {
   const pool = getPgPool();
   if (!pool) return;
-  const [zones, rate, stock, finance, hse, customers, invoices, payroll] = await Promise.all([
+  const [zones, rate, stock, finance, hse, customers, invoices, payroll, expenses] = await Promise.all([
     pool.query("SELECT code, gps_coords, today_extracted_mt, estimated_reserves_mt, daily_target_mt FROM mine_zones"),
     pool.query("SELECT usd_to_afn FROM exchange_rates ORDER BY rate_date DESC LIMIT 1"),
     pool.query("SELECT warehouse_code, salt_grade, quantity_mt, capacity_mt FROM warehouse_stock"),
@@ -223,8 +223,24 @@ async function pullOperations(store: ErpServerState) {
               advances_deduction_afn, salary_status
        FROM employees`
     ),
+    pool.query(
+      `SELECT expense_code, category, description, payee, amount_afn, payment_account_code,
+              COALESCE(receipt_ref, '') AS receipt_ref, created_at
+       FROM mine_expenses
+       ORDER BY created_at DESC`
+    ),
   ]);
 
+  store.mineExpenses = expenses.rows.map((row) => ({
+    expenseCode: String(row.expense_code),
+    category: String(row.category),
+    description: String(row.description || ""),
+    payee: String(row.payee || ""),
+    amountAfn: num(row.amount_afn),
+    paymentAccountCode: String(row.payment_account_code || ""),
+    receiptRef: String(row.receipt_ref || ""),
+    recordedAt: new Date(String(row.created_at)).toISOString(),
+  }));
   if (rate.rows[0]) store.usdToAfn = num(rate.rows[0].usd_to_afn);
   for (const row of zones.rows) {
     const zone = store.zones.find((item) => item.code === row.code);

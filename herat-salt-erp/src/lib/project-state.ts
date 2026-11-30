@@ -38,5 +38,6 @@ export function projectStateForRole(
     attendanceRecords: visible(seesPeople, state.attendanceRecords),
     ppeIssuances: visible(perms.canLogHse, state.ppeIssuances),
     hseIncidents: visible(perms.canLogHse, state.hseIncidents),
+    mineExpenses: visible(perms.canViewFinancials, state.mineExpenses || []),
   };
 }
