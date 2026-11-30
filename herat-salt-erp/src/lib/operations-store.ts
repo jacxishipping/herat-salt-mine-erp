@@ -164,11 +164,13 @@ async function addCustomer(pool: Pool, body: Record<string, unknown>) {
   const contactName = String(body.contactName || "").trim();
   const address = String(body.address || "").trim();
   const customerType = CUSTOMER_TYPES.has(String(body.customerType)) ? String(body.customerType) : "WHOLESALER";
+  const creditLimitAfn = numberOf(body.creditLimitAfn);
+  if (creditLimitAfn < 0) throw new Error("Credit limit cannot be negative.");
   const code = nextCode("CUS-HRT", erpStore.customers.map((item) => item.code));
   await pool.query(
     `INSERT INTO customers (code, company_name, contact_name, phone, address_herat, customer_type, credit_limit_afn, outstanding_afn, preferred_currency)
-     VALUES ($1,$2,$3,$4,$5,$6,0,0,'AFN')`,
-    [code, companyName, contactName || null, phone || null, address || null, customerType]
+     VALUES ($1,$2,$3,$4,$5,$6,$7,0,'AFN')`,
+    [code, companyName, contactName || null, phone || null, address || null, customerType, creditLimitAfn]
   );
   const customer: CustomerAccount = {
     id: `cust-${code}`,
@@ -176,7 +178,7 @@ async function addCustomer(pool: Pool, body: Record<string, unknown>) {
     companyName,
     customerType: customerType as CustomerAccount["customerType"],
     phone,
-    creditLimitAfn: 0,
+    creditLimitAfn,
     outstandingAfn: 0,
     preferredCurrency: "AFN",
   };

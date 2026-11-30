@@ -6,6 +6,7 @@ import {
   AppSettings,
   CustomerAccount,
   DEFAULT_APP_SETTINGS,
+  LangCode,
   MineZone,
   OperatorAccount,
   UserRole,
@@ -23,6 +24,8 @@ interface SettingsSnapshot {
 
 interface SettingsModuleProps {
   role: UserRole;
+  lang: LangCode;
+  onLanguageChange: (lang: LangCode) => void;
   loadSettings: () => Promise<SettingsSnapshot>;
   saveSettings: (body: Record<string, unknown>) => Promise<string | null>;
   onChanged: () => Promise<void>;
@@ -37,7 +40,7 @@ const ROLES: UserRole[] = [
   "HSE_COMPLIANCE_OFFICER",
 ];
 
-export function SettingsModule({ role, loadSettings, saveSettings, onChanged }: SettingsModuleProps) {
+export function SettingsModule({ role, lang, onLanguageChange, loadSettings, saveSettings, onChanged }: SettingsModuleProps) {
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [company, setCompany] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [usdToAfn, setUsdToAfn] = useState(71.5);
@@ -87,12 +90,15 @@ export function SettingsModule({ role, loadSettings, saveSettings, onChanged }: 
 
   if (role !== "MINE_OWNER") {
     return (
-      <div className="surface p-10 text-center space-y-3 anim-enter">
-        <Lock className="mx-auto h-5 w-5 text-slate-400" />
-        <h3 className="text-sm font-semibold">Settings</h3>
-        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-          Only the mine owner can change the company profile, rates, sites, buyers, and operator accounts.
-        </p>
+      <div className="space-y-4 anim-enter">
+        <LanguagePreference lang={lang} onLanguageChange={onLanguageChange} />
+        <div className="surface p-10 text-center space-y-3">
+          <Lock className="mx-auto h-5 w-5 text-slate-400" />
+          <h3 className="text-sm font-semibold">Settings</h3>
+          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            Only the mine owner can change the company profile, rates, sites, buyers, and operator accounts.
+          </p>
+        </div>
       </div>
     );
   }
@@ -111,6 +117,7 @@ export function SettingsModule({ role, loadSettings, saveSettings, onChanged }: 
       </div>
       {message ? <p className="text-xs text-emerald-400">{message}</p> : null}
       {error ? <p className="text-xs text-rose-400">{error}</p> : null}
+      <LanguagePreference lang={lang} onLanguageChange={onLanguageChange} />
 
       <section className="surface p-4 space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
@@ -198,6 +205,32 @@ export function SettingsModule({ role, loadSettings, saveSettings, onChanged }: 
         ))}
       </section>
     </div>
+  );
+}
+
+function LanguagePreference({ lang, onLanguageChange }: { lang: LangCode; onLanguageChange: (lang: LangCode) => void }) {
+  return (
+    <section className="surface p-4 space-y-3">
+      <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
+        Language and translation
+      </h3>
+      <label className="block space-y-1 max-w-sm">
+        <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>Application language</span>
+        <select
+          aria-label="Application language"
+          className="field w-full text-xs"
+          value={lang}
+          onChange={(event) => onLanguageChange(event.target.value as LangCode)}
+        >
+          <option value="en">English</option>
+          <option value="fa">Dari (دری)</option>
+          <option value="ps">Pashto (پښتو)</option>
+        </select>
+      </label>
+      <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+        The selected language is saved in this browser.
+      </p>
+    </section>
   );
 }
 

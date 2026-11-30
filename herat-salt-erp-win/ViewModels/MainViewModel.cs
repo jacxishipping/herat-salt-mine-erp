@@ -87,7 +87,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         "HERAT_LOCAL", "DOMESTIC_PROVINCE", "ISLAM_QALA_EXPORT", "TORGHUNDI_EXPORT"
     };
-    public IReadOnlyList<string> PaymentMethods { get; } = new[] { "HAWALA", "CASH", "BANK_TRANSFER" };
+    public IReadOnlyList<string> PaymentMethods { get; } = new[] { "HAWALA", "CASH", "BANK_TRANSFER", "CREDIT" };
     public IReadOnlyList<string> WarehouseCodes { get; } = new[] { "WH-GHR-SITE", "WH-HRT-CITY", "WH-ISQ-STG" };
     public IReadOnlyList<string> ExtractionMethods { get; } = new[] { "ROCK_BLASTING_CUTTING", "SOLAR_EVAPORATION" };
     public IReadOnlyList<string> Shifts { get; } = new[] { "SHIFT_A_DAY", "SHIFT_B_NIGHT" };
@@ -683,6 +683,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MineExpenses = new(_snapshot.MineExpenses);
         GovernmentObligations = new(_snapshot.GovernmentObligations);
         AuditLogs = new(_snapshot.AuditLogs);
+        if (Customers.Count > 0)
+        {
+            SaleCustomer = Customers[0].CompanyName;
+            TicketBuyer = Customers[0].CompanyName;
+            NewCtrCustomer = Customers[0].CompanyName;
+        }
         ApplyTicketFilter();
         ApplyJournalFilter();
 
@@ -869,6 +875,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         if (!RequireSignIn()) return;
         if (TicketGrossKg <= TicketTareKg) { ShowToast("Error: Gross must exceed Tare."); return; }
+        var buyer = TicketDirection == "OUTBOUND_DISPATCH"
+            ? Customers.FirstOrDefault(c => c.CompanyName.Equals(TicketBuyer.Trim(), StringComparison.OrdinalIgnoreCase))
+            : null;
+        if (TicketDirection == "OUTBOUND_DISPATCH" && buyer is null)
+        {
+            ShowToast("Add or select a registered buyer before issuing an outbound dispatch.");
+            return;
+        }
         var seq = _dataService.NextTicketNumber(WeighbridgeTickets.Select(t => t.TicketNumber));
         var ticketNo = $"KNT-2026-{seq:D6}";
         var now = DateTime.UtcNow;
@@ -881,7 +895,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             TruckPlate = TicketPlate.Trim(),
             DriverName = TicketDriver.Trim(),
             DriverTazkira = TicketTazkira.Trim(),
-            CounterpartyName = TicketBuyer.Trim(),
+            CounterpartyName = buyer?.CompanyName ?? TicketBuyer.Trim(),
             SaltGrade = TicketSaltGrade,
             DestinationType = TicketDestination,
             GrossWeightKg = TicketGrossKg,
@@ -902,19 +916,41 @@ public sealed class MainViewModel : INotifyPropertyChanged
         // Auto-generate linked Invoice for outbound dispatches
         if (TicketDirection == "OUTBOUND_DISPATCH")
         {
+            var paidNow = ticket.PaymentMethod is "CASH" or "BANK_TRANSFER" or "HAWALA";
             var inv = new InvoiceRecord
             {
                 InvoiceNumber = $"INV-2026-{883 + Invoices.Count}",
                 TicketNumber = ticketNo,
-                CustomerName = ticket.CounterpartyName,
+                CustomerName = buyer!.CompanyName,
                 QuantityMt = Math.Round(netKg / 1000.0, 2),
                 TotalAfn = Math.Round((netKg / 1000.0) * TicketPriceAfn, 0),
-                PaidAfn = 0,
-                Status = "ISSUED"
+                PaidAfn = paidNow ? Math.Round((netKg / 1000.0) * TicketPriceAfn, 0) : 0,
+                Status = paidNow ? "PAID" : "ISSUED"
             };
             Invoices.Insert(0, inv);
             _snapshot.Invoices.Insert(0, inv);
-            PostDoubleEntry("1200", "4000", inv.TotalAfn, $"Kanta Dispatch {ticketNo} ({inv.QuantityMt:F2} MT {TicketSaltGrade})");
+            if (!paidNow) buyer!.OutstandingAfn += inv.TotalAfn;
+            if (paidNow && inv.TotalAfn > 0)
+            {
+                var debitAccount = ticket.PaymentMethod == "CASH" ? "1000" : ticket.PaymentMethod == "BANK_TRANSFER" ? "1010" : "1020";
+                var receipt = new FinancialEntry
+                {
+                    EntryType = "RECEIVABLE_PAYMENT",
+                    Counterparty = buyer!.CompanyName,
+                    Currency = "AFN",
+                    Amount = inv.TotalAfn,
+                    LockedUsdToAfn = UsdToAfn,
+                    Method = ticket.PaymentMethod,
+                    Reference = ticket.PaymentMethod == "HAWALA" && ticket.HawalaRef.Length > 0 ? ticket.HawalaRef : inv.InvoiceNumber
+                };
+                FinancialLedger.Insert(0, receipt);
+                _snapshot.FinancialLedger.Insert(0, receipt);
+                PostDoubleEntry(debitAccount, "4000", inv.TotalAfn, $"Kanta Dispatch {ticketNo} ({inv.QuantityMt:F2} MT {TicketSaltGrade})");
+            }
+            else
+            {
+                PostDoubleEntry("1200", "4000", inv.TotalAfn, $"Kanta Dispatch {ticketNo} ({inv.QuantityMt:F2} MT {TicketSaltGrade})");
+            }
         }
 
         AddAudit("weighbridge_tickets", ticketNo, "INSERT", $"Issued {netKg / 1000.0:F2} MT ({TicketSaltGrade}) for {ticket.TruckPlate}");
@@ -1052,6 +1088,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var remaining = inv.BalanceAfn;
         inv.PaidAfn = inv.TotalAfn;
         inv.Status = "PAID";
+        var customer = Customers.FirstOrDefault(c => c.CompanyName.Equals(inv.CustomerName, StringComparison.OrdinalIgnoreCase));
+        if (customer is not null)
+            customer.OutstandingAfn = Math.Max(0, customer.OutstandingAfn - remaining);
         if (remaining > 0)
             PostDoubleEntry("1020", "1200", remaining, $"Invoice settlement {inv.InvoiceNumber} ({inv.CustomerName})");
         AddAudit("invoices", inv.InvoiceNumber, "STATUS_UPDATE", $"Settled full balance on {inv.InvoiceNumber}");
@@ -1187,7 +1226,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void AddSupplierBill()
     {
-        if (!CanViewFinancials || NewBillAmountAfn <= 0) { ShowToast("Owner/Finance role & valid amount required."); return; }
+        if (!CanViewFinancials || NewBillAmountAfn <= 0 || string.IsNullOrWhiteSpace(NewBillSupplier)) { ShowToast("Owner/Finance role, supplier name & valid amount required."); return; }
         var bill = new SupplierBill
         {
             BillNumber = $"AP-2026-{304 + SupplierBills.Count}",
@@ -1300,26 +1339,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void CreateSaleOrder()
     {
         if (SaleQtyMt <= 0 || SalePriceAfn <= 0) { ShowToast("Enter valid tonnage & rate."); return; }
+        var buyer = Customers.FirstOrDefault(c => c.CompanyName.Equals(SaleCustomer.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (buyer is null) { ShowToast("Add or select a registered buyer before recording a sale."); return; }
+        var paidNow = SalePaymentMethod is "CASH" or "BANK_TRANSFER" or "HAWALA";
         var totalAfn = Math.Round(SaleQtyMt * SalePriceAfn, 0);
         var invNo = $"INV-2026-{883 + Invoices.Count}";
         var inv = new InvoiceRecord
         {
             InvoiceNumber = invNo,
             TicketNumber = "SPOT-SALE",
-            CustomerName = SaleCustomer.Trim(),
+            CustomerName = buyer.CompanyName,
             QuantityMt = SaleQtyMt,
             TotalAfn = totalAfn,
-            PaidAfn = SalePaymentMethod == "CASH" ? totalAfn : 0,
-            Status = SalePaymentMethod == "CASH" ? "PAID" : "ISSUED"
+            PaidAfn = paidNow ? totalAfn : 0,
+            Status = paidNow ? "PAID" : "ISSUED"
         };
         Invoices.Insert(0, inv);
         _snapshot.Invoices.Insert(0, inv);
 
-        var cust = Customers.FirstOrDefault(c => c.CompanyName.Equals(SaleCustomer.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (cust is not null && inv.Status != "PAID")
-        {
-            cust.OutstandingAfn += totalAfn;
-        }
+        if (!paidNow) buyer.OutstandingAfn += totalAfn;
 
         var ctr = Contracts.FirstOrDefault(c => c.CustomerName.Equals(SaleCustomer.Trim(), StringComparison.OrdinalIgnoreCase) && c.SaltGrade == SaleSaltGrade);
         if (ctr is not null)
@@ -1327,23 +1365,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ctr.DeliveredMt = Math.Round(ctr.DeliveredMt + SaleQtyMt, 1);
         }
 
-        if (SalePaymentMethod == "CASH")
+        if (paidNow)
         {
             var fin = new FinancialEntry
             {
                 EntryType = "RECEIVABLE_PAYMENT",
-                Counterparty = SaleCustomer.Trim(),
+                Counterparty = buyer.CompanyName,
                 Currency = "AFN",
                 Amount = totalAfn,
                 LockedUsdToAfn = UsdToAfn,
-                Method = "CASH",
-                Reference = invNo
+                Method = SalePaymentMethod,
+                Reference = SalePaymentMethod == "HAWALA" ? SaleHawalaRef.Trim() : invNo
             };
             FinancialLedger.Insert(0, fin);
             _snapshot.FinancialLedger.Insert(0, fin);
         }
 
-        var debitAcc = SalePaymentMethod == "CASH" ? "1000" : "1200";
+        var debitAcc = SalePaymentMethod == "CASH" ? "1000" : SalePaymentMethod == "BANK_TRANSFER" ? "1010" : SalePaymentMethod == "HAWALA" ? "1020" : "1200";
         PostDoubleEntry(debitAcc, "4000", totalAfn, $"Salt Sale {invNo} — {SaleQtyMt} MT {SaleSaltGrade} to {SaleCustomer}");
         AddAudit("sales_orders", invNo, "INSERT", $"Sold {SaleQtyMt} MT ({SaleSaltGrade}) to {SaleCustomer} — {FormatMoney(totalAfn)} ({SalePaymentMethod})");
         PersistAndRefresh();
@@ -1443,6 +1481,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void AddCustomer()
     {
         if (string.IsNullOrWhiteSpace(NewCustName)) { ShowToast("Enter customer company name."); return; }
+        if (NewCustCreditAfn < 0) { ShowToast("Credit limit cannot be negative."); return; }
+        if (Customers.Any(c => c.CompanyName.Equals(NewCustName.Trim(), StringComparison.OrdinalIgnoreCase))) { ShowToast("That buyer already exists."); return; }
         var cust = new CustomerAccount
         {
             Code = $"CUS-HRT-{15 + Customers.Count:D3}",
@@ -1463,10 +1503,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void AddContract()
     {
         if (NewCtrMt <= 0 || NewCtrPriceAfn <= 0) return;
+        if (!Customers.Any(c => c.CompanyName.Equals(NewCtrCustomer.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            ShowToast("Add or select a registered buyer before creating a contract.");
+            return;
+        }
         var ctr = new TonnageContract
         {
             ContractCode = $"CTR-2026-{10 + Contracts.Count:D2}",
-            CustomerName = NewCtrCustomer.Trim(),
+            CustomerName = Customers.First(c => c.CompanyName.Equals(NewCtrCustomer.Trim(), StringComparison.OrdinalIgnoreCase)).CompanyName,
             SaltGrade = NewCtrGrade,
             ContractedMt = NewCtrMt,
             DeliveredMt = 0,

@@ -272,6 +272,7 @@ function CustomersPage({ canFinance, customers, contracts, onRun }: ParityProps)
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [customerType, setCustomerType] = useState("WHOLESALER");
+  const [creditLimitAfn, setCreditLimitAfn] = useState("");
   const [contractCustomer, setContractCustomer] = useState(customers[0]?.companyName || "");
   const [saltGrade, setSaltGrade] = useState(GRADES[0]);
   const [contractedMt, setContractedMt] = useState("");
@@ -281,12 +282,13 @@ function CustomersPage({ canFinance, customers, contracts, onRun }: ParityProps)
     <Page title="Customers and contracts" subtitle="New buyers start with a zero balance. A contract tracks tons still to deliver.">
       {canFinance ? (
         <>
-          <Form onSubmit={() => onRun("customer", { companyName, contactName, phone, address, customerType })}>
+          <Form onSubmit={() => onRun("customer", { companyName, contactName, phone, address, customerType, creditLimitAfn: Number(creditLimitAfn) })}>
             <Field label="Buyer name" value={companyName} onChange={setCompanyName} />
             <Field label="Contact person" value={contactName} onChange={setContactName} />
             <Field label="Phone" value={phone} onChange={setPhone} type="tel" />
             <Field label="Herat address" value={address} onChange={setAddress} />
             <Select label="Type" value={customerType} options={["WHOLESALER", "FOOD_PROCESSOR", "GOV_TENDER", "EXPORT_BUYER"]} onChange={setCustomerType} />
+            <Field label="Credit limit AFN" value={creditLimitAfn} onChange={setCreditLimitAfn} type="number" />
             <button className="btn btn-primary self-end">Add buyer</button>
           </Form>
           <Form onSubmit={() => onRun("contract", { customerName: contractCustomer, saltGrade, contractedMt: Number(contractedMt), tierPriceAfnPerMt: Number(tierPriceAfnPerMt), validUntil })}>
@@ -299,6 +301,10 @@ function CustomersPage({ canFinance, customers, contracts, onRun }: ParityProps)
           </Form>
         </>
       ) : <Locked />}
+      <Rows
+        headers={["Code", "Buyer", "Type", "Credit limit", "Outstanding"]}
+        rows={customers.map((row) => [row.code, row.companyName, row.customerType, money(row.creditLimitAfn), money(row.outstandingAfn)])}
+      />
       <Rows
         headers={["Contract", "Buyer", "Grade", "Contracted", "Delivered", "Price"]}
         rows={contracts.map((row) => [row.contractCode, row.customerName, row.saltGrade, String(row.contractedMt), String(row.deliveredMt), money(row.tierPriceAfnPerMt)])}
@@ -536,7 +542,7 @@ function SuppliersPage({ canFinance, supplierBills, onRun }: ParityProps) {
         <>
           <Form onSubmit={() => onRun("bill", { supplierName, category, amountAfn: Number(amountAfn), dueDate })}>
             <Field label="Supplier" value={supplierName} onChange={setSupplier} />
-            <Select label="Category" value={category} options={["PACKAGING_BAGS", "POTASSIUM_IODATE", "DIESEL", "SPARE_PARTS", "OTHER"]} onChange={setCategory} />
+            <Select label="Category" value={category} options={["PACKAGING_BAGS", "POTASSIUM_IODATE", "DIESEL_FUEL", "SPARE_PARTS", "OTHER"]} onChange={setCategory} />
             <Field label="Amount AFN" value={amountAfn} onChange={setAmount} type="number" />
             <Field label="Due date" value={dueDate} onChange={setDue} type="date" />
             <button className="btn btn-primary self-end">Add bill</button>

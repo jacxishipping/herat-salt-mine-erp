@@ -211,7 +211,7 @@ const initialState: ErpServerState = {
       truckPlate: "HRT-48291",
       driverName: "Mohammad Naser",
       driverTazkira: "1398-0402-88412",
-      counterpartyName: " Khorasan Food Industries (Mashhad Export)",
+      counterpartyName: "Khorasan Food Industries (Mashhad)",
       paymentMethod: "HAWALA",
       hawalaRef: "Saraf Aria-Herat #HW-9921",
       zoneCode: "GHR-PIT-01",
@@ -1481,15 +1481,23 @@ export function recordInvoicePaymentServer(
   const inv = erpStore.invoices.find((i) => i.id === invoiceId);
   if (!inv) throw new Error("Invoice not found");
   const payment = requirePositive(paymentAfn, "Payment");
-  inv.paidAfn = Math.min(inv.totalAfn, inv.paidAfn + payment);
+  const appliedPayment = Math.min(payment, Math.max(0, inv.totalAfn - inv.paidAfn));
+  if (appliedPayment === 0) throw new Error("Invoice is already paid.");
+  inv.paidAfn += appliedPayment;
   inv.status = inv.paidAfn >= inv.totalAfn ? "PAID" : "PARTIAL";
+  const customer = erpStore.customers.find(
+    (item) => item.companyName.toLowerCase() === inv.customerName.toLowerCase()
+  );
+  if (customer) {
+    customer.outstandingAfn = Math.max(0, customer.outstandingAfn - appliedPayment);
+  }
 
   erpStore.auditLogs.unshift({
     id: `aud-${crypto.randomUUID().slice(0, 8)}`,
     tableName: "contracts_invoices",
     recordRef: inv.invoiceNumber,
     action: "STATUS_UPDATE",
-    summary: `Recorded ${payment} AFN payment on ${inv.invoiceNumber} -> ${inv.status}`,
+    summary: `Recorded ${appliedPayment} AFN payment on ${inv.invoiceNumber} -> ${inv.status}`,
     actorName: actor.name,
     actorRole: actor.role,
     createdAt: new Date().toISOString(),

@@ -24,12 +24,21 @@ public sealed partial class PostgresLedger
             asset.Status = reader.GetString(2);
             asset.DowntimeHoursMonth = (double)reader.GetDecimal(3);
         });
-        Read(conn, "SELECT bill_number, status, COALESCE(payment_ref, '') FROM supplier_bills", reader =>
+        Read(conn, "SELECT bill_number, supplier_name, category, amount_afn, due_date, status, COALESCE(payment_ref, '') FROM supplier_bills", reader =>
         {
-            var bill = snapshot.SupplierBills.Find(b => b.BillNumber == reader.GetString(0));
-            if (bill is null) return;
-            bill.Status = reader.GetString(1);
-            bill.PaymentRef = reader.GetString(2);
+            var number = reader.GetString(0);
+            var bill = snapshot.SupplierBills.Find(b => b.BillNumber == number);
+            if (bill is null)
+            {
+                bill = new SupplierBill { BillNumber = number };
+                snapshot.SupplierBills.Add(bill);
+            }
+            bill.SupplierName = reader.GetString(1);
+            bill.Category = reader.GetString(2);
+            bill.AmountAfn = (double)reader.GetDecimal(3);
+            bill.DueDate = reader.GetDateTime(4).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            bill.Status = reader.GetString(5);
+            bill.PaymentRef = reader.GetString(6);
         });
         Read(conn, "SELECT obligation_code, status, paid_or_spent_afn FROM government_obligations", reader =>
         {
@@ -77,17 +86,18 @@ public sealed partial class PostgresLedger
             reader =>
             {
                 var number = reader.GetString(0);
-                if (snapshot.Invoices.Any(i => i.InvoiceNumber == number)) return;
-                snapshot.Invoices.Add(new InvoiceRecord
+                var invoice = snapshot.Invoices.Find(i => i.InvoiceNumber == number);
+                if (invoice is null)
                 {
-                    InvoiceNumber = number,
-                    TicketNumber = reader.GetString(1),
-                    CustomerName = reader.GetString(2),
-                    QuantityMt = (double)reader.GetDecimal(3),
-                    TotalAfn = (double)reader.GetDecimal(4),
-                    PaidAfn = (double)reader.GetDecimal(5),
-                    Status = reader.GetString(6)
-                });
+                    invoice = new InvoiceRecord { InvoiceNumber = number };
+                    snapshot.Invoices.Add(invoice);
+                }
+                invoice.TicketNumber = reader.GetString(1);
+                invoice.CustomerName = reader.GetString(2);
+                invoice.QuantityMt = (double)reader.GetDecimal(3);
+                invoice.TotalAfn = (double)reader.GetDecimal(4);
+                invoice.PaidAfn = (double)reader.GetDecimal(5);
+                invoice.Status = reader.GetString(6);
             });
         Read(conn,
             """

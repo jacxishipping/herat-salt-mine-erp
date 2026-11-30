@@ -345,7 +345,12 @@ async function pullOperations(store: ErpServerState) {
     if (existing) {
       existing.ticketNumber = String(row.ticket_number || existing.ticketNumber);
       existing.customerName = String(row.company_name);
+      existing.quantityMt = num(row.quantity_mt);
+      existing.totalAfn = num(row.subtotal_amount);
       existing.paidAfn = num(row.paid_afn);
+      existing.lockedUsdToAfn = num(row.locked_usd_to_afn);
+      existing.status = row.status === "PAID" || row.status === "PARTIAL" ? row.status : "ISSUED";
+      existing.issuedAt = new Date(String(row.issued_at)).toISOString();
       continue;
     }
     const status = String(row.status);

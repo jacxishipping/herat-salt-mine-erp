@@ -189,6 +189,18 @@ export function ErpShell() {
   }, [lang, t.dir]);
 
   useEffect(() => {
+    const savedLanguage = localStorage.getItem("herat-erp-language");
+    if (savedLanguage === "en" || savedLanguage === "fa" || savedLanguage === "ps") {
+      setLang(savedLanguage);
+    }
+  }, []);
+
+  const changeLanguage = useCallback((next: LangCode) => {
+    setLang(next);
+    localStorage.setItem("herat-erp-language", next);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
@@ -941,19 +953,19 @@ export function ErpShell() {
               }}
             >
               <button
-                onClick={() => setLang("en")}
+                onClick={() => changeLanguage("en")}
                 className={`chip py-1 px-2 ${lang === "en" ? "active" : ""}`}
               >
                 EN
               </button>
               <button
-                onClick={() => setLang("fa")}
+                onClick={() => changeLanguage("fa")}
                 className={`chip py-1 px-2 ${lang === "fa" ? "active" : ""}`}
               >
                 دری
               </button>
               <button
-                onClick={() => setLang("ps")}
+                onClick={() => changeLanguage("ps")}
                 className={`chip py-1 px-2 ${lang === "ps" ? "active" : ""}`}
               >
                 پښتو
@@ -1043,6 +1055,8 @@ export function ErpShell() {
           {role && activeTab === "settings" && (
             <SettingsModule
               role={role}
+              lang={lang}
+              onLanguageChange={changeLanguage}
               loadSettings={async () => {
                 const res = await fetch("/api/v1/settings", { headers: authHeaders(), cache: "no-store" });
                 const data = await res.json();
