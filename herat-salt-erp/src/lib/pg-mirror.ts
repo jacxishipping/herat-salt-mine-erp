@@ -8,6 +8,7 @@ import {
   persistWeighbridgeTicketPg,
   voidWeighbridgeTicketPg,
 } from "@/lib/db";
+import { readAppSettings, readOperators } from "@/lib/settings-db";
 import type { ErpServerState } from "@/lib/server-store";
 import type {
   ExtractionLog,
@@ -231,6 +232,14 @@ async function pullOperations(store: ErpServerState) {
     ),
   ]);
 
+  try {
+    const settings = await readAppSettings();
+    if (settings) store.appSettings = settings;
+    const operators = await readOperators();
+    if (operators.length > 0) store.operators = operators;
+  } catch (err) {
+    console.error("pg-mirror settings", err instanceof Error ? err.message : err);
+  }
   store.mineExpenses = expenses.rows.map((row) => ({
     expenseCode: String(row.expense_code),
     category: String(row.category),
@@ -384,6 +393,167 @@ async function pullOperations(store: ErpServerState) {
       ...next,
     });
   }
+  try {
+    await pullDesktopModules(store);
+  } catch (err) {
+    console.error("pg-mirror desktop modules", err instanceof Error ? err.message : err);
+  }
+}
+
+const SALT_GRADES = new Set([
+  "INDUSTRIAL_RAW_ROCK",
+  "REFINED_IODIZED_25KG",
+  "REFINED_IODIZED_50KG",
+  "REFINED_IODIZED_1KG",
+  "LIVESTOCK_SALT_BLOCK",
+  "DEICING_CHEMICAL",
+]);
+
+async function pullDesktopModules(store: ErpServerState) {
+  const pool = getPgPool();
+  if (!pool) return;
+  const [accounts, journals, bills, tests, shipments, items, obligations, contracts] = await Promise.all([
+    pool.query(
+      `SELECT c.code, c.name, c.account_type,
+              COALESCE(SUM(l.debit_afn), 0) AS debit_afn,
+              COALESCE(SUM(l.credit_afn), 0) AS credit_afn
+       FROM chart_of_accounts c
+       LEFT JOIN journal_lines l ON l.account_code = c.code
+       GROUP BY c.code, c.name, c.account_type
+       ORDER BY c.code`
+    ),
+    pool.query(
+      `SELECT e.entry_number, e.entry_date, e.memo,
+              d.account_code AS debit_code, c.account_code AS credit_code, d.debit_afn AS amount
+       FROM journal_entries e
+       JOIN LATERAL (
+         SELECT account_code, debit_afn FROM journal_lines
+         WHERE journal_id = e.id AND debit_afn > 0 ORDER BY id LIMIT 1
+       ) d ON TRUE
+       JOIN LATERAL (
+         SELECT account_code FROM journal_lines
+         WHERE journal_id = e.id AND credit_afn > 0 ORDER BY id LIMIT 1
+       ) c ON TRUE
+       ORDER BY e.entry_date DESC`
+    ),
+    pool.query(
+      `SELECT bill_number, supplier_name, category, amount_afn, due_date, status, COALESCE(payment_ref, '') AS payment_ref
+       FROM supplier_bills ORDER BY created_at DESC`
+    ),
+    pool.query(
+      `SELECT test_code, batch_code, salt_grade, nacl_purity_pct, moisture_pct, iodine_ppm, insoluble_pct, status, tested_by, tested_at
+       FROM qc_lab_tests ORDER BY tested_at DESC`
+    ),
+    pool.query(
+      `SELECT shipment_code, customs_decl_no, border_post, buyer_name, truck_plate, tonnage_mt, freight_afn, status, updated_at
+       FROM export_shipments ORDER BY updated_at DESC`
+    ),
+    pool.query(
+      `SELECT sku_code, item_name, category, unit, stock_qty, reorder_level, unit_cost_afn
+       FROM consumable_items ORDER BY sku_code`
+    ),
+    pool.query(
+      `SELECT obligation_code, title, obligation_type, category, ministry_or_agency, budget_or_due_afn,
+              paid_or_spent_afn, due_date, status, COALESCE(reference_doc, '') AS reference_doc
+       FROM government_obligations ORDER BY due_date`
+    ),
+    pool.query(
+      `SELECT contract_code, customer_name, salt_grade, contracted_mt, delivered_mt, tier_price_afn_per_mt,
+              currency, valid_until, status
+       FROM tonnage_contracts`
+    ),
+  ]);
+  const accountTypes = new Set(["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"]);
+  store.glAccounts = accounts.rows
+    .filter((row) => accountTypes.has(String(row.account_type)))
+    .map((row) => ({
+      code: String(row.code),
+      name: String(row.name),
+      accountType: String(row.account_type) as "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE",
+      debitAfn: num(row.debit_afn),
+      creditAfn: num(row.credit_afn),
+    }));
+  store.journals = journals.rows.map((row) => ({
+    entryNumber: String(row.entry_number),
+    entryDate: new Date(String(row.entry_date)).toISOString(),
+    memo: String(row.memo || ""),
+    debitAccountCode: String(row.debit_code),
+    creditAccountCode: String(row.credit_code),
+    amountAfn: num(row.amount),
+  }));
+  store.supplierBills = bills.rows.map((row) => ({
+    billNumber: String(row.bill_number),
+    supplierName: String(row.supplier_name),
+    category: String(row.category),
+    amountAfn: num(row.amount_afn),
+    dueDate: String(row.due_date).slice(0, 10),
+    status: row.status === "PAID" ? "PAID" as const : "UNPAID" as const,
+    paymentRef: String(row.payment_ref || ""),
+  }));
+  store.qcLabTests = tests.rows.map((row) => ({
+    testCode: String(row.test_code),
+    batchCode: String(row.batch_code),
+    saltGrade: String(row.salt_grade),
+    naClPurityPct: num(row.nacl_purity_pct),
+    moisturePct: num(row.moisture_pct),
+    iodinePpm: num(row.iodine_ppm),
+    insolublePct: num(row.insoluble_pct),
+    status: String(row.status),
+    testedBy: String(row.tested_by),
+    testedAt: new Date(String(row.tested_at)).toISOString(),
+  }));
+  const shipmentStatus = new Set(["AT_MINE", "IN_TRANSIT", "BORDER_CLEARED", "DELIVERED"]);
+  store.exportShipments = shipments.rows.map((row) => ({
+    shipmentCode: String(row.shipment_code),
+    customsDeclNo: String(row.customs_decl_no),
+    borderPost: String(row.border_post),
+    buyerName: String(row.buyer_name),
+    truckPlate: String(row.truck_plate),
+    tonnageMt: num(row.tonnage_mt),
+    freightAfn: num(row.freight_afn),
+    status: (shipmentStatus.has(String(row.status)) ? String(row.status) : "AT_MINE") as
+      "AT_MINE" | "IN_TRANSIT" | "BORDER_CLEARED" | "DELIVERED",
+    updatedAt: new Date(String(row.updated_at)).toISOString(),
+  }));
+  store.consumables = items.rows.map((row) => ({
+    skuCode: String(row.sku_code),
+    itemName: String(row.item_name),
+    category: String(row.category),
+    unit: String(row.unit),
+    stockQty: num(row.stock_qty),
+    reorderLevel: num(row.reorder_level),
+    unitCostAfn: num(row.unit_cost_afn),
+  }));
+  const govTypes = new Set(["CASH_PAYMENT", "BUILD_PROJECT"]);
+  const govStatus = new Set(["PENDING", "IN_PROGRESS", "COMPLETED"]);
+  store.governmentObligations = obligations.rows.map((row) => ({
+    obligationCode: String(row.obligation_code),
+    title: String(row.title),
+    obligationType: (govTypes.has(String(row.obligation_type)) ? String(row.obligation_type) : "CASH_PAYMENT") as
+      "CASH_PAYMENT" | "BUILD_PROJECT",
+    category: String(row.category),
+    ministryOrAgency: String(row.ministry_or_agency),
+    budgetOrDueAfn: num(row.budget_or_due_afn),
+    paidOrSpentAfn: num(row.paid_or_spent_afn),
+    dueDate: String(row.due_date).slice(0, 10),
+    status: (govStatus.has(String(row.status)) ? String(row.status) : "PENDING") as
+      "PENDING" | "IN_PROGRESS" | "COMPLETED",
+    referenceDoc: String(row.reference_doc || ""),
+  }));
+  store.contracts = contracts.rows
+    .filter((row) => SALT_GRADES.has(String(row.salt_grade)))
+    .map((row) => ({
+      id: `ctr-${row.contract_code}`,
+      contractCode: String(row.contract_code),
+      customerName: String(row.customer_name),
+      saltGrade: String(row.salt_grade) as ErpServerState["contracts"][number]["saltGrade"],
+      contractedMt: num(row.contracted_mt),
+      deliveredMt: num(row.delivered_mt),
+      tierPriceAfnPerMt: num(row.tier_price_afn_per_mt),
+      currency: row.currency === "USD" ? "USD" as const : "AFN" as const,
+      validUntil: row.valid_until ? String(row.valid_until).slice(0, 10) : "",
+      status: row.status === "COMPLETED" ? "COMPLETED" as const : "ACTIVE" as const,
+    }));
 }
 
 export async function pushStore(store: ErpServerState): Promise<void> {

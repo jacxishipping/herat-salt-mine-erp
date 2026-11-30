@@ -16,7 +16,17 @@ export interface TranslationDict {
     extraction: string;
     processing: string;
     finance: string;
+    sales: string;
+    customers: string;
+    qc: string;
+    stores: string;
+    exports: string;
+    accounting: string;
+    expenses: string;
+    suppliers: string;
+    obligations: string;
     reports: string;
+    settings: string;
     hrHse: string;
     auditLogs: string;
   };
@@ -144,7 +154,17 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       extraction: "Extraction & Fleet",
       processing: "Processing & Inventory",
       finance: "Finance, Hawala & MoMP",
+      sales: "Sales & Spot Orders",
+      customers: "Customers & Contracts",
+      qc: "QC Lab & Certificates",
+      stores: "Consumables & Spare Parts",
+      exports: "Export Customs & Logistics",
+      accounting: "Accounting & General Ledger",
+      expenses: "Mine Expenses & Petty Cash",
+      suppliers: "Suppliers & AP Bills",
+      obligations: "Gov Obligations & CSR",
       reports: "Stock & Reports",
+      settings: "Settings",
       hrHse: "HR, Payroll & HSE",
       auditLogs: "Immutable Audit Log",
     },
@@ -298,7 +318,17 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       extraction: "استخراج و ماشین‌آلات",
       processing: "پروسس و گدام‌داری",
       finance: "مالی، حواله و وزارت معادن",
+      sales: "فروش و سفارش نقدی",
+      customers: "مشتریان و قراردادها",
+      qc: "آزمایشگاه و تصدیق",
+      stores: "اجناس و پرزه",
+      exports: "صادرات و گمرک",
+      accounting: "حسابداری و دفتر کل",
+      expenses: "مصارف معدن",
+      suppliers: "عرضه کنندگان",
+      obligations: "تعهدات دولتی",
       reports: "موجودی و گزارش‌ها",
+      settings: "تنظیمات",
       hrHse: "منابع بشری، معاشات و ایمنی",
       auditLogs: "ثبت وقایع غیرقابل تغییر",
     },
@@ -452,7 +482,17 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       extraction: "استخراج او ماشینري",
       processing: "پروسس او ګودام",
       finance: "مالي، حواله او کانونو وزارت",
+      sales: "پلور او نغدي فرمایش",
+      customers: "پیرودونکي او قراردادونه",
+      qc: "لابراتوار او تصدیق",
+      stores: "توکي او پرزې",
+      exports: "صادرات او ګمرک",
+      accounting: "حسابداري او عمومي دفتر",
+      expenses: "د کان لګښتونه",
+      suppliers: "عرضه کوونکي",
+      obligations: "دولتي ژمنې",
       reports: "زېرمه او راپورونه",
+      settings: "تنظیمات",
       hrHse: "بشري سرچینې، معاشونه او خوندیتوب",
       auditLogs: "نه بدلیدونکی تفتیش ثبت",
     },

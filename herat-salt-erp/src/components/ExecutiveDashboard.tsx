@@ -34,6 +34,7 @@ interface ExecutiveDashboardProps {
   tickets: WeighbridgeTicket[];
   weeklySeries: DailyProductionPoint[];
   lang: "en" | "fa" | "ps";
+  royaltyRateAfnPerMt?: number;
 }
 
 export function ExecutiveDashboard({
@@ -46,6 +47,7 @@ export function ExecutiveDashboard({
   tickets,
   weeklySeries,
   lang,
+  royaltyRateAfnPerMt = 350,
 }: ExecutiveDashboardProps) {
   const perms = ROLE_PERMISSIONS[role];
 
@@ -73,7 +75,7 @@ export function ExecutiveDashboard({
   );
 
   const processedTodayMt = 0;
-  const pendingMompRoyaltyAfn = totalExtractedToday * 350;
+  const pendingMompRoyaltyAfn = totalExtractedToday * royaltyRateAfnPerMt;
 
   const maxChartVal = Math.max(
     ...weeklySeries.map((d) =>
@@ -168,7 +170,7 @@ export function ExecutiveDashboard({
               : "RBAC Restricted"
           }
           locked={!perms.canViewFinancials && !perms.canViewCompliance}
-          sub="350 AFN / MT (MoMP Assessment)"
+          sub={`${royaltyRateAfnPerMt} AFN / MT (MoMP Assessment)`}
           icon={<Landmark className="h-4 w-4 text-indigo-400" />}
         />
         <div className="surface surface-lift p-4 flex flex-col justify-between gap-2">

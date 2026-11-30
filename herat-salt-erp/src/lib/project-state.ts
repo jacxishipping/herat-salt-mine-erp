@@ -39,5 +39,14 @@ export function projectStateForRole(
     ppeIssuances: visible(perms.canLogHse, state.ppeIssuances),
     hseIncidents: visible(perms.canLogHse, state.hseIncidents),
     mineExpenses: visible(perms.canViewFinancials, state.mineExpenses || []),
+    appSettings: state.appSettings,
+    operators: role === "MINE_OWNER" ? state.operators || [] : [],
+    glAccounts: visible(perms.canViewFinancials, state.glAccounts || []),
+    journals: visible(perms.canViewFinancials, state.journals || []),
+    supplierBills: visible(perms.canViewFinancials, state.supplierBills || []),
+    governmentObligations: visible(perms.canViewFinancials, state.governmentObligations || []),
+    qcLabTests: visible(seesProduction, state.qcLabTests || []),
+    consumables: visible(seesWarehouse, state.consumables || []),
+    exportShipments: visible(seesTickets, state.exportShipments || []),
   };
 }

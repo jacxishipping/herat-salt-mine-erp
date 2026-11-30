@@ -221,7 +221,7 @@ export interface InvoiceRecord {
 export interface FinancialEntry {
   id: string;
   clientSyncId?: string;
-  entryType: "RECEIVABLE_PAYMENT" | "SUPPLIER_BILL" | "ROYALTY_PAYMENT";
+  entryType: "RECEIVABLE_PAYMENT" | "SUPPLIER_BILL" | "ROYALTY_PAYMENT" | "MINE_EXPENSE" | "PAYROLL_SALARY";
   counterparty: string;
   currency: CurrencyCode;
   amount: number;
@@ -244,6 +244,107 @@ export interface MompRoyaltyAssessment {
   totalRoyaltyAfn: number;
   customsBorderRef: string;
   status: "PENDING" | "FILED" | "PAID";
+}
+
+export interface AppSettings {
+  companyName: string;
+  mompLicenseNo: string;
+  taxIdTin: string;
+  scaleDeviceId: string;
+  mompRoyaltyRateAfnPerMt: number;
+  defaultMarginPct: number;
+}
+
+export interface OperatorAccount {
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  phone: string;
+}
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  companyName: "Herat Salt Mine Co. (Ghoryan & Kuhsan)",
+  mompLicenseNo: "MOMP-HRT-2026-0419",
+  taxIdTin: "AFG-TIN-9048211",
+  scaleDeviceId: "KANTA-GHR-01",
+  mompRoyaltyRateAfnPerMt: 350,
+  defaultMarginPct: 25,
+};
+
+export interface GlAccount {
+  code: string;
+  name: string;
+  accountType: "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE";
+  debitAfn: number;
+  creditAfn: number;
+}
+
+export interface JournalRecord {
+  entryNumber: string;
+  entryDate: string;
+  memo: string;
+  debitAccountCode: string;
+  creditAccountCode: string;
+  amountAfn: number;
+}
+
+export interface SupplierBill {
+  billNumber: string;
+  supplierName: string;
+  category: string;
+  amountAfn: number;
+  dueDate: string;
+  status: "UNPAID" | "PAID";
+  paymentRef: string;
+}
+
+export interface QcLabTest {
+  testCode: string;
+  batchCode: string;
+  saltGrade: string;
+  naClPurityPct: number;
+  moisturePct: number;
+  iodinePpm: number;
+  insolublePct: number;
+  status: string;
+  testedBy: string;
+  testedAt: string;
+}
+
+export interface ExportShipment {
+  shipmentCode: string;
+  customsDeclNo: string;
+  borderPost: string;
+  buyerName: string;
+  truckPlate: string;
+  tonnageMt: number;
+  freightAfn: number;
+  status: "AT_MINE" | "IN_TRANSIT" | "BORDER_CLEARED" | "DELIVERED";
+  updatedAt: string;
+}
+
+export interface ConsumableItem {
+  skuCode: string;
+  itemName: string;
+  category: string;
+  unit: string;
+  stockQty: number;
+  reorderLevel: number;
+  unitCostAfn: number;
+}
+
+export interface GovernmentObligation {
+  obligationCode: string;
+  title: string;
+  obligationType: "CASH_PAYMENT" | "BUILD_PROJECT";
+  category: string;
+  ministryOrAgency: string;
+  budgetOrDueAfn: number;
+  paidOrSpentAfn: number;
+  dueDate: string;
+  status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
+  referenceDoc: string;
 }
 
 export interface MineExpense {

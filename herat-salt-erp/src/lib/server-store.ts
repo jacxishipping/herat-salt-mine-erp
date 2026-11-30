@@ -13,23 +13,33 @@ import {
 } from "@/lib/db";
 import { reconcileStore, schedulePgPush } from "@/lib/pg-mirror";
 import {
+  AppSettings,
   AttendanceRecord,
   AuditLogEntry,
   CustomerAccount,
   DailyProductionPoint,
   EmployeePayrollRecord,
   ExtractionLog,
+  ConsumableItem,
+  ExportShipment,
   FinancialEntry,
   FleetAsset,
+  GlAccount,
+  GovernmentObligation,
   HseIncident,
   InventoryTransfer,
   InvoiceRecord,
+  JournalRecord,
   MineExpense,
   MineZone,
   MompRoyaltyAssessment,
+  OperatorAccount,
   PpeIssuance,
   ProcessingBatch,
+  QcLabTest,
+  SupplierBill,
   TonnageContract,
+  DEFAULT_APP_SETTINGS,
   Warehouse,
   WarehouseStockItem,
   WeighbridgeTicket,
@@ -59,6 +69,15 @@ export interface ErpServerState {
   ppeIssuances: PpeIssuance[];
   hseIncidents: HseIncident[];
   mineExpenses: MineExpense[];
+  appSettings: AppSettings;
+  operators: OperatorAccount[];
+  glAccounts: GlAccount[];
+  journals: JournalRecord[];
+  supplierBills: SupplierBill[];
+  qcLabTests: QcLabTest[];
+  exportShipments: ExportShipment[];
+  consumables: ConsumableItem[];
+  governmentObligations: GovernmentObligation[];
 }
 
 export function generateQrHash(payload: {
@@ -722,6 +741,15 @@ const initialState: ErpServerState = {
     },
   ],
   mineExpenses: [],
+  appSettings: { ...DEFAULT_APP_SETTINGS },
+  operators: [],
+  glAccounts: [],
+  journals: [],
+  supplierBills: [],
+  qcLabTests: [],
+  exportShipments: [],
+  consumables: [],
+  governmentObligations: [],
 };
 
 const STORE_PATH = path.join(process.cwd(), "data", "erp-store.json");
@@ -777,14 +805,31 @@ function loadPersistedState(): ErpServerState {
   }
   if (containsDemo(state)) stripDemo(state);
   if (!Array.isArray(state.mineExpenses)) state.mineExpenses = [];
+  if (!state.appSettings) state.appSettings = { ...DEFAULT_APP_SETTINGS };
+  if (!Array.isArray(state.operators)) state.operators = [];
+  for (const key of [
+    "glAccounts",
+    "journals",
+    "supplierBills",
+    "qcLabTests",
+    "exportShipments",
+    "consumables",
+    "governmentObligations",
+  ] as const) {
+    if (!Array.isArray(state[key])) state[key] = [];
+  }
   return state;
 }
 
-function persistErpStore(sync = true) {
-  fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
-  const tmp = `${STORE_PATH}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(erpStore));
-  fs.renameSync(tmp, STORE_PATH);
+export function persistErpStore(sync = true) {
+  try {
+    fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
+    const tmp = `${STORE_PATH}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(erpStore));
+    fs.renameSync(tmp, STORE_PATH);
+  } catch {
+    // The hosted app cannot write the local file. Postgres still has the change.
+  }
   if (sync) schedulePgPush(erpStore);
 }
 

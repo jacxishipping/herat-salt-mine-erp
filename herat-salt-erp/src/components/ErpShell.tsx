@@ -3,37 +3,56 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
+  BookOpen,
+  Building2,
+  ClipboardList,
   Factory,
   HardHat,
+  Handshake,
   KeyRound,
   Landmark,
   LayoutDashboard,
   Moon,
   Mountain,
+  Package,
+  Receipt,
   RefreshCw,
   Scale,
+  Settings,
   ShieldCheck,
   Sun,
+  TestTube2,
+  Truck,
+  Users,
 } from "lucide-react";
 import {
+  AppSettings,
   AttendanceRecord,
   AuditLogEntry,
   CurrencyCode,
+  ConsumableItem,
   CustomerAccount,
+  DEFAULT_APP_SETTINGS,
   DailyProductionPoint,
   EmployeePayrollRecord,
+  ExportShipment,
   ExtractionLog,
   FinancialEntry,
   FleetAsset,
+  GlAccount,
+  GovernmentObligation,
   HseIncident,
   InventoryTransfer,
   InvoiceRecord,
+  JournalRecord,
   LangCode,
   MineExpense,
   MineZone,
   MompRoyaltyAssessment,
   PpeIssuance,
   ProcessingBatch,
+  QcLabTest,
+  SupplierBill,
   TonnageContract,
   UserRole,
   Warehouse,
@@ -41,6 +60,7 @@ import {
   WeighbridgeTicket,
 } from "@/types/erp";
 import { TRANSLATIONS } from "@/lib/i18n";
+import { ROLE_PERMISSIONS } from "@/lib/rbac";
 import { PHASE2_TRANSLATIONS } from "@/lib/i18n-phase2";
 import {
   clearSyncedQueue,
@@ -57,6 +77,8 @@ import { ExtractionModule } from "./ExtractionModule";
 import { ProcessingInventoryModule } from "./ProcessingInventoryModule";
 import { FinanceSalesModule } from "./FinanceSalesModule";
 import { ReportsModule } from "./ReportsModule";
+import { SettingsModule } from "./SettingsModule";
+import { isParityTab, LaborDesk, ParityPage } from "./ParityModules";
 import { HrHseModule } from "./HrHseModule";
 import { AuditLogModule } from "./AuditLogModule";
 import { LoginModal } from "./LoginModal";
@@ -67,7 +89,17 @@ type ActiveTab =
   | "extraction"
   | "processing"
   | "finance"
+  | "sales"
+  | "customers"
+  | "qc"
+  | "stores"
+  | "exports"
+  | "accounting"
+  | "expenses"
+  | "suppliers"
+  | "obligations"
   | "reports"
+  | "settings"
   | "hr_hse"
   | "audit";
 
@@ -105,6 +137,14 @@ export function ErpShell() {
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [financialLedger, setFinancialLedger] = useState<FinancialEntry[]>([]);
   const [mineExpenses, setMineExpenses] = useState<MineExpense[]>([]);
+  const [glAccounts, setGlAccounts] = useState<GlAccount[]>([]);
+  const [journals, setJournals] = useState<JournalRecord[]>([]);
+  const [supplierBills, setSupplierBills] = useState<SupplierBill[]>([]);
+  const [qcLabTests, setQcLabTests] = useState<QcLabTest[]>([]);
+  const [exportShipments, setExportShipments] = useState<ExportShipment[]>([]);
+  const [consumables, setConsumables] = useState<ConsumableItem[]>([]);
+  const [governmentObligations, setGovernmentObligations] = useState<GovernmentObligation[]>([]);
+  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [mompRoyalties, setMompRoyalties] = useState<MompRoyaltyAssessment[]>([]);
   const [payrollRecords, setPayrollRecords] = useState<EmployeePayrollRecord[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
@@ -191,6 +231,14 @@ export function ErpShell() {
       setInvoices(data.invoices || []);
       setFinancialLedger(data.financialLedger || []);
       setMineExpenses(data.mineExpenses || []);
+      setGlAccounts(data.glAccounts || []);
+      setJournals(data.journals || []);
+      setSupplierBills(data.supplierBills || []);
+      setQcLabTests(data.qcLabTests || []);
+      setExportShipments(data.exportShipments || []);
+      setConsumables(data.consumables || []);
+      setGovernmentObligations(data.governmentObligations || []);
+      if (data.appSettings) setAppSettings(data.appSettings);
       setMompRoyalties(data.mompRoyalties || []);
       setPayrollRecords(data.payrollRecords || []);
       setPpeIssuances(data.ppeIssuances || []);
@@ -575,22 +623,43 @@ export function ErpShell() {
     showToast("Exported multi-sheet Excel (.xlsx) audit workbook");
   }
 
-  const activeLabel =
-    activeTab === "dashboard"
-      ? t.nav.dashboard
-      : activeTab === "weighbridge"
-      ? t.nav.weighbridge
-      : activeTab === "extraction"
-      ? t.nav.extraction
-      : activeTab === "processing"
-      ? t.nav.processing
-      : activeTab === "finance"
-      ? t.nav.finance
-      : activeTab === "reports"
-      ? t.nav.reports
-      : activeTab === "hr_hse"
-      ? t.nav.hrHse
-      : t.nav.auditLogs;
+  async function runOperation(action: string, body: Record<string, unknown>) {
+    const res = await fetch("/api/v1/operations", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ action, ...body }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(data.error || "Save failed");
+      throw new Error(data.error || "Save failed");
+    }
+    showToast(data.message || "Saved");
+    await loadErpState();
+  }
+
+  const perms = role ? ROLE_PERMISSIONS[role] : null;
+  const navLabel: Record<ActiveTab, string> = {
+    dashboard: t.nav.dashboard,
+    weighbridge: t.nav.weighbridge,
+    extraction: t.nav.extraction,
+    processing: t.nav.processing,
+    finance: t.nav.finance,
+    sales: t.nav.sales,
+    customers: t.nav.customers,
+    qc: t.nav.qc,
+    stores: t.nav.stores,
+    exports: t.nav.exports,
+    accounting: t.nav.accounting,
+    expenses: t.nav.expenses,
+    suppliers: t.nav.suppliers,
+    obligations: t.nav.obligations,
+    reports: t.nav.reports,
+    settings: t.nav.settings,
+    hr_hse: t.nav.hrHse,
+    audit: t.nav.auditLogs,
+  };
+  const activeLabel = navLabel[activeTab];
 
   return (
     <div className="erp-shell">
@@ -647,6 +716,24 @@ export function ErpShell() {
             icon={<Factory className="h-3.5 w-3.5" />}
             label={t.nav.processing}
           />
+          <NavBtn
+            active={activeTab === "qc"}
+            onClick={() => setActiveTab("qc")}
+            icon={<TestTube2 className="h-3.5 w-3.5" />}
+            label={t.nav.qc}
+          />
+          <NavBtn
+            active={activeTab === "stores"}
+            onClick={() => setActiveTab("stores")}
+            icon={<Package className="h-3.5 w-3.5" />}
+            label={t.nav.stores}
+          />
+          <NavBtn
+            active={activeTab === "exports"}
+            onClick={() => setActiveTab("exports")}
+            icon={<Truck className="h-3.5 w-3.5" />}
+            label={t.nav.exports}
+          />
         </nav>
 
         <div
@@ -663,10 +750,52 @@ export function ErpShell() {
             label={t.nav.finance}
           />
           <NavBtn
+            active={activeTab === "sales"}
+            onClick={() => setActiveTab("sales")}
+            icon={<ClipboardList className="h-3.5 w-3.5" />}
+            label={t.nav.sales}
+          />
+          <NavBtn
+            active={activeTab === "customers"}
+            onClick={() => setActiveTab("customers")}
+            icon={<Users className="h-3.5 w-3.5" />}
+            label={t.nav.customers}
+          />
+          <NavBtn
+            active={activeTab === "accounting"}
+            onClick={() => setActiveTab("accounting")}
+            icon={<BookOpen className="h-3.5 w-3.5" />}
+            label={t.nav.accounting}
+          />
+          <NavBtn
+            active={activeTab === "expenses"}
+            onClick={() => setActiveTab("expenses")}
+            icon={<Receipt className="h-3.5 w-3.5" />}
+            label={t.nav.expenses}
+          />
+          <NavBtn
+            active={activeTab === "suppliers"}
+            onClick={() => setActiveTab("suppliers")}
+            icon={<Handshake className="h-3.5 w-3.5" />}
+            label={t.nav.suppliers}
+          />
+          <NavBtn
+            active={activeTab === "obligations"}
+            onClick={() => setActiveTab("obligations")}
+            icon={<Building2 className="h-3.5 w-3.5" />}
+            label={t.nav.obligations}
+          />
+          <NavBtn
             active={activeTab === "reports"}
             onClick={() => setActiveTab("reports")}
             icon={<BarChart3 className="h-3.5 w-3.5" />}
             label={t.nav.reports}
+          />
+          <NavBtn
+            active={activeTab === "settings"}
+            onClick={() => setActiveTab("settings")}
+            icon={<Settings className="h-3.5 w-3.5" />}
+            label={t.nav.settings}
           />
           <NavBtn
             active={activeTab === "hr_hse"}
@@ -866,6 +995,7 @@ export function ErpShell() {
               extractionLogs={extractionLogs}
               tickets={tickets}
               weeklySeries={weeklySeries}
+              royaltyRateAfnPerMt={appSettings.mompRoyaltyRateAfnPerMt}
             />
           )}
           {role && activeTab === "weighbridge" && (
@@ -907,12 +1037,54 @@ export function ErpShell() {
               onCreateTransfer={handleCreateTransfer}
             />
           )}
+          {role && activeTab === "settings" && (
+            <SettingsModule
+              role={role}
+              loadSettings={async () => {
+                const res = await fetch("/api/v1/settings", { headers: authHeaders(), cache: "no-store" });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Failed to load settings");
+                return data;
+              }}
+              saveSettings={async (body) => {
+                const res = await fetch("/api/v1/settings", {
+                  method: "POST",
+                  headers: authHeaders(),
+                  body: JSON.stringify(body),
+                });
+                const data = await res.json();
+                return res.ok ? null : data.error || "Save failed";
+              }}
+              onChanged={loadErpState}
+            />
+          )}
           {role && activeTab === "reports" && (
             <ReportsModule
               role={role}
               tickets={tickets}
               customers={customers}
               mineExpenses={mineExpenses}
+            />
+          )}
+          {role && perms && isParityTab(activeTab) && (
+            <ParityPage
+              tab={activeTab}
+              canFinance={perms.canManageFinance}
+              canProcess={perms.canManageProcessing}
+              canInventory={perms.canManageInventory}
+              canExport={perms.canCreateWeighbridge || perms.canManageFinance}
+              customers={customers}
+              contracts={contracts}
+              invoices={invoices}
+              glAccounts={glAccounts}
+              journals={journals}
+              supplierBills={supplierBills}
+              qcLabTests={qcLabTests}
+              exportShipments={exportShipments}
+              consumables={consumables}
+              governmentObligations={governmentObligations}
+              mineExpenses={mineExpenses}
+              onRun={runOperation}
             />
           )}
           {role && activeTab === "finance" && (
@@ -933,7 +1105,14 @@ export function ErpShell() {
               onExportCsv={handleExportWorkbook}
             />
           )}
-          {role && activeTab === "hr_hse" && (
+          {role && perms && activeTab === "hr_hse" && (
+            <div className="space-y-4">
+            <LaborDesk
+              records={payrollRecords}
+              canPayroll={perms.canManagePayroll}
+              canFinance={perms.canManageFinance}
+              onRun={runOperation}
+            />
             <HrHseModule
               t={t}
               t2={t2}
@@ -949,6 +1128,7 @@ export function ErpShell() {
               onCheckInAttendance={handleCheckInAttendance}
               onIssuePpe={handleIssuePpe}
             />
+            </div>
           )}
           {role && activeTab === "audit" && (
             <AuditLogModule t={t} role={role} logs={auditLogs} />

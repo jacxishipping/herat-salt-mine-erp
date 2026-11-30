@@ -73,6 +73,17 @@ CREATE TABLE exchange_rates (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE app_settings (
+  id                         SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  company_name               VARCHAR(180) NOT NULL,
+  momp_license_no            VARCHAR(80) NOT NULL,
+  tax_id_tin                 VARCHAR(40) NOT NULL,
+  scale_device_id            VARCHAR(40) NOT NULL,
+  momp_royalty_rate_afn_mt   NUMERIC(12, 2) NOT NULL CHECK (momp_royalty_rate_afn_mt >= 0),
+  default_margin_pct         NUMERIC(6, 2) NOT NULL CHECK (default_margin_pct >= 0),
+  updated_at                 TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ----------------------------------------------------------------------------
 -- 3. MODULE A: EXTRACTION, QUARRY ZONES & FLEET
 -- ----------------------------------------------------------------------------
