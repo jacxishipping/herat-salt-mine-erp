@@ -73,6 +73,7 @@ public sealed class WeighbridgeTicket
     public string CounterpartyName { get; set; } = "";
     public string SaltGrade { get; set; } = "REFINED_IODIZED_25KG";
     public string DestinationType { get; set; } = "ISLAM_QALA_EXPORT";
+    public string DestinationDetail { get; set; } = "";
     public double GrossWeightKg { get; set; }
     public double TareWeightKg { get; set; }
     public double NetWeightKg => Math.Max(0, GrossWeightKg - TareWeightKg);

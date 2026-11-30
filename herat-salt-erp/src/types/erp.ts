@@ -214,7 +214,7 @@ export interface InvoiceRecord {
   totalAfn: number;
   paidAfn: number;
   lockedUsdToAfn: number;
-  status: "ISSUED" | "PARTIAL" | "PAID";
+  status: "ISSUED" | "PARTIAL" | "PAID" | "VOIDED";
   issuedAt: string;
 }
 

@@ -31,10 +31,10 @@ export async function POST(request: Request) {
     await ensureStoreHydrated();
     const body = await request.json();
     if (body.ppe) {
-      const ppe = addPpeIssuanceServer(body.ppe, actor);
+      const ppe = await addPpeIssuanceServer(body.ppe, actor);
       return NextResponse.json({ ppe }, { status: 201 });
     }
-    const attendance = addAttendanceServer(body.attendance, actor);
+    const attendance = await addAttendanceServer(body.attendance, actor);
     return NextResponse.json({ attendance }, { status: 201 });
   } catch (err) {
     return jsonError(err, "Attendance/PPE failed");

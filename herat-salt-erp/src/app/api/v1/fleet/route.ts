@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const actor = requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const asset = logFleetMaintenanceServer(
+    const asset = await logFleetMaintenanceServer(
       body.assetId,
       body.action,
       Number(body.downtimeDeltaHrs || 0),

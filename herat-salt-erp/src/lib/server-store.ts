@@ -5,12 +5,17 @@ import { StoreActor } from "@/lib/actor";
 import { getSecret } from "@/lib/auth";
 import {
   findMirroredTicket,
+  findMirroredExtraction,
   maxTicketSequence,
   persistExtractionLogPg,
   persistFinancialEntryPg,
+  persistAttendancePg,
+  persistHseIncidentPg,
   getPgPool,
   persistWeighbridgeTicketPg,
   voidWeighbridgeTicketPg,
+  withPgTransaction,
+  type PgExecutor,
 } from "@/lib/db";
 import { reconcileStore, schedulePgPush } from "@/lib/pg-mirror";
 import {
@@ -753,16 +758,7 @@ const initialState: ErpServerState = {
   governmentObligations: [],
 };
 
-const STORE_PATH = path.join(process.cwd(), "data", "erp-store.json");
-
-function containsDemo(state: ErpServerState): boolean {
-  return (
-    state.weighbridgeTickets.some((ticket) => ticket.ticketNumber.startsWith("KNT-")) ||
-    state.customers.some((customer) => customer.code === "CUS-EXP-001") ||
-    state.fleetAssets.some((asset) => asset.assetCode === "EXC-CAT336-02") ||
-    state.payrollRecords.some((row) => row.employeeCode === "EMP-GHR-011")
-  );
-}
+const STORE_PATH = process.env.ERP_STORE_PATH || path.join(process.cwd(), "data", "erp-store.json");
 
 function stripDemo(state: ErpServerState) {
   state.weighbridgeTickets = state.weighbridgeTickets.filter(
@@ -796,15 +792,14 @@ function stripDemo(state: ErpServerState) {
 function loadPersistedState(): ErpServerState {
   let state: ErpServerState;
   try {
-    const parsed = JSON.parse(fs.readFileSync(STORE_PATH, "utf8")) as ErpServerState;
+    const parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ STORE_PATH, "utf8")) as ErpServerState;
     state =
       parsed && Array.isArray(parsed.weighbridgeTickets) && Array.isArray(parsed.zones)
         ? parsed
-        : structuredClone(initialState);
+        : freshState();
   } catch {
-    state = structuredClone(initialState);
+    state = freshState();
   }
-  if (containsDemo(state)) stripDemo(state);
   if (!Array.isArray(state.mineExpenses)) state.mineExpenses = [];
   if (!state.appSettings) state.appSettings = { ...DEFAULT_APP_SETTINGS };
   if (!Array.isArray(state.operators)) state.operators = [];
@@ -822,16 +817,23 @@ function loadPersistedState(): ErpServerState {
   return state;
 }
 
+function freshState(): ErpServerState {
+  const state = structuredClone(initialState);
+  stripDemo(state);
+  return state;
+}
+
 export function persistErpStore(sync = true) {
   try {
     fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
     const tmp = `${STORE_PATH}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(erpStore));
     fs.renameSync(tmp, STORE_PATH);
-  } catch {
-    // The hosted app cannot write the local file. Postgres still has the change.
+  } catch (error) {
+    if (!getPgPool()) throw error;
+    console.error("ERP local cache write failed", error);
   }
-  if (sync) schedulePgPush(erpStore);
+  if (sync) return schedulePgPush(erpStore);
 }
 
 const globalForErp = globalThis as unknown as { erpStore?: ErpServerState };
@@ -846,8 +848,10 @@ export function ensureStoreHydrated(): Promise<void> {
       try {
         const changed = await reconcileStore(erpStore);
         if (changed) persistErpStore(false);
-      } catch {
-        // A failed read keeps the local ledger. Writes still fail if Postgres rejects them.
+      } catch (error) {
+        hydration = null;
+        console.error("ERP hydration failed", error);
+        throw error;
       }
     })();
   }
@@ -870,26 +874,30 @@ function requirePositive(value: unknown, label: string): number {
   return n;
 }
 
-async function nextTicketNumber(): Promise<string> {
+interface StoreWriteContext {
+  store: ErpServerState;
+  executor: PgExecutor | null;
+}
+
+async function nextTicketNumber(store = erpStore, executor: PgExecutor | null = getPgPool()): Promise<string> {
   let max = 1844;
-  for (const ticket of erpStore.weighbridgeTickets) {
+  for (const ticket of store.weighbridgeTickets) {
     const match = /^KNT-(\d{4})-(\d+)$/.exec(ticket.ticketNumber);
     if (match) max = Math.max(max, Number(match[2]));
   }
-  max = Math.max(max, await maxTicketSequence());
+  max = Math.max(max, await maxTicketSequence(executor));
   return `KNT-${new Date().getUTCFullYear()}-${String(max + 1).padStart(6, "0")}`;
 }
 
-async function resolveTicketNumber(requested: string | undefined): Promise<string> {
+async function resolveTicketNumber(requested: string | undefined, store = erpStore, pool: PgExecutor | null = getPgPool()): Promise<string> {
   const serial = String(requested || "").trim();
-  if (!serial) return nextTicketNumber();
+  if (!serial) return nextTicketNumber(store, pool);
   if (serial.length < 3 || serial.length > 32 || !/^[A-Za-z0-9][A-Za-z0-9./-]*$/.test(serial)) {
     throw new Error("Write the scale serial as it appears on the kanta slip.");
   }
-  if (erpStore.weighbridgeTickets.some((ticket) => ticket.ticketNumber === serial)) {
+  if (store.weighbridgeTickets.some((ticket) => ticket.ticketNumber === serial)) {
     throw new Error("That scale serial is already on a ticket.");
   }
-  const pool = getPgPool();
   if (pool) {
     const hit = await pool.query("SELECT 1 FROM weighbridge_tickets WHERE ticket_number = $1", [serial]);
     if (hit.rowCount) throw new Error("That scale serial is already on a ticket.");
@@ -902,22 +910,46 @@ export async function addWeighbridgeTicketServer(
     WeighbridgeTicket,
     "id" | "ticketNumber" | "netWeightKg" | "qrPayloadHash" | "syncedAt" | "syncState"
   > & { ticketNumber?: string },
-  actor: StoreActor
+  actor: StoreActor,
+  context?: StoreWriteContext
 ): Promise<WeighbridgeTicket> {
+  const store = context?.store ?? erpStore;
+  const executor = context ? context.executor : getPgPool();
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canCreateWeighbridge,
     "Role cannot issue weighbridge tickets."
   );
   const clientSyncId = requireText(input.clientSyncId, "clientSyncId");
-  const existing = erpStore.weighbridgeTickets.find((t) => t.clientSyncId === clientSyncId);
+  if (!context) {
+    await syncBatchServer({ tickets: [input] }, actor);
+    const saved = erpStore.weighbridgeTickets.find((ticket) => ticket.clientSyncId === clientSyncId);
+    if (!saved) throw new Error("The ticket was not committed.");
+    return saved;
+  }
+  const existing = store.weighbridgeTickets.find((t) => t.clientSyncId === clientSyncId);
   if (existing) return existing;
 
-  const mirrored = await findMirroredTicket(clientSyncId);
+  const mirrored = await findMirroredTicket(clientSyncId, executor);
   if (mirrored) {
-    erpStore.weighbridgeTickets.unshift(mirrored);
-    persistErpStore();
+    store.weighbridgeTickets.unshift(mirrored);
     return mirrored;
+  }
+
+  if (input.status !== "ACTIVE") {
+    throw new Error("New weighbridge tickets must be active. Use the void workflow for status changes.");
+  }
+  if (input.paymentMethod && !["CASH", "BANK_TRANSFER", "HAWALA"].includes(input.paymentMethod)) {
+    throw new Error("Payment method is not recognized.");
+  }
+  const counterpartyName = String(input.counterpartyName || "").trim();
+  let registeredBuyer: CustomerAccount | undefined;
+  if (input.direction === "OUTBOUND_DISPATCH") {
+    if (!counterpartyName) throw new Error("An outbound dispatch needs a registered buyer.");
+    registeredBuyer = store.customers.find(
+      (customer) => customer.companyName.toLowerCase() === counterpartyName.toLowerCase()
+    );
+    if (!registeredBuyer) throw new Error("Add the buyer before issuing an outbound dispatch.");
   }
 
   const grossWeightKg = requirePositive(input.grossWeightKg, "Gross weight");
@@ -928,7 +960,7 @@ export async function addWeighbridgeTicketServer(
 
   const netWeightKg = grossWeightKg - tareWeightKg;
   const weighOutAt = input.weighOutAt || new Date().toISOString();
-  const ticketNumber = await resolveTicketNumber(input.ticketNumber);
+  const ticketNumber = await resolveTicketNumber(input.ticketNumber, store, executor);
   const qrPayloadHash = generateQrHash({
     ticketNumber,
     truckPlate: requireText(input.truckPlate, "Truck plate"),
@@ -938,6 +970,8 @@ export async function addWeighbridgeTicketServer(
 
   const ticket: WeighbridgeTicket = {
     ...input,
+    counterpartyName: registeredBuyer?.companyName || counterpartyName,
+    status: "ACTIVE",
     clientSyncId,
     truckPlate: requireText(input.truckPlate, "Truck plate"),
     driverName: requireText(input.driverName, "Driver name"),
@@ -980,10 +1014,10 @@ export async function addWeighbridgeTicketServer(
     unitPriceAfnPerMt: ticket.unitPriceAfnPerMt,
     lockedUsdToAfn: ticket.lockedUsdToAfn,
     status: "ACTIVE",
-  });
+  }, executor);
 
-  erpStore.weighbridgeTickets.unshift(ticket);
-  erpStore.auditLogs.unshift({
+  store.weighbridgeTickets.unshift(ticket);
+  store.auditLogs.unshift({
     id: `aud-${crypto.randomUUID().slice(0, 8)}`,
     tableName: "weighbridge_tickets",
     recordRef: ticket.ticketNumber,
@@ -993,7 +1027,6 @@ export async function addWeighbridgeTicketServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
   return ticket;
 }
 
@@ -1065,24 +1098,33 @@ export async function voidWeighbridgeTicketServer(
     });
   }
 
-  persistErpStore();
+  await persistErpStore();
   return ticket;
 }
 
 export async function addExtractionLogServer(
   input: Omit<ExtractionLog, "id" | "syncedAt" | "syncState">,
-  actor: StoreActor
+  actor: StoreActor,
+  context?: StoreWriteContext
 ): Promise<ExtractionLog> {
+  const store = context?.store ?? erpStore;
+  const executor = context ? context.executor : getPgPool();
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canCreateExtractionLog,
     "Role cannot record extraction logs."
   );
   const clientSyncId = requireText(input.clientSyncId, "clientSyncId");
-  const existing = erpStore.extractionLogs.find((e) => e.clientSyncId === clientSyncId);
+  if (!context) {
+    await syncBatchServer({ extractions: [input] }, actor);
+    const saved = erpStore.extractionLogs.find((log) => log.clientSyncId === clientSyncId);
+    if (!saved) throw new Error("The extraction log was not committed.");
+    return saved;
+  }
+  const existing = store.extractionLogs.find((e) => e.clientSyncId === clientSyncId);
   if (existing) return existing;
 
-  const zone = erpStore.zones.find(
+  const zone = store.zones.find(
     (z) => z.id === input.zoneId || z.code === input.zoneCode
   );
   if (!zone) throw new Error("Unknown mine zone.");
@@ -1106,7 +1148,7 @@ export async function addExtractionLogServer(
     syncState: "SYNCED",
   };
 
-  await persistExtractionLogPg({
+  const inserted = await persistExtractionLogPg({
     clientSyncId: log.clientSyncId,
     zoneCode: log.zoneCode,
     shiftCode: log.shiftCode,
@@ -1119,11 +1161,18 @@ export async function addExtractionLogServer(
     moisturePct: log.moisturePct,
     offlineCreatedAt: log.offlineCreatedAt,
     operatorEmail: actor.email,
-  });
+  }, executor);
 
-  erpStore.extractionLogs.unshift(log);
+  if (!inserted) {
+    const mirrored = await findMirroredExtraction(clientSyncId, executor);
+    if (!mirrored) throw new Error("The existing extraction log could not be loaded.");
+    store.extractionLogs.unshift(mirrored);
+    return mirrored;
+  }
+
+  store.extractionLogs.unshift(log);
   zone.todayExtractedMt = Number((zone.todayExtractedMt + log.rawTonnageMt).toFixed(2));
-  const asset = erpStore.fleetAssets.find((a) => a.assetCode === log.equipmentCode);
+  const asset = store.fleetAssets.find((a) => a.assetCode === log.equipmentCode);
   if (asset && log.engineHoursDelta > 0) {
     asset.engineHours = Number((asset.engineHours + log.engineHoursDelta).toFixed(1));
     if (asset.engineHours >= asset.nextServiceHours && asset.status === "OPERATIONAL") {
@@ -1131,7 +1180,7 @@ export async function addExtractionLogServer(
     }
   }
 
-  erpStore.auditLogs.unshift({
+  store.auditLogs.unshift({
     id: `aud-${crypto.randomUUID().slice(0, 8)}`,
     tableName: "extraction_logs",
     recordRef: log.zoneCode,
@@ -1141,14 +1190,13 @@ export async function addExtractionLogServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
   return log;
 }
 
-export function addProcessingBatchServer(
+export async function addProcessingBatchServer(
   input: Omit<ProcessingBatch, "id" | "batchCode" | "shrinkageMt" | "processedAt">,
   actor: StoreActor
-): ProcessingBatch {
+): Promise<ProcessingBatch> {
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canManageProcessing,
@@ -1163,6 +1211,12 @@ export function addProcessingBatchServer(
     (w) => w.id === input.warehouseId || w.code === input.warehouseCode
   );
   if (!warehouse) throw new Error("Unknown warehouse.");
+  const rawStock = erpStore.warehouseStock.find(
+    (stock) => stock.warehouseId === warehouse.id && stock.saltGrade === "INDUSTRIAL_RAW_ROCK"
+  );
+  if (!rawStock || rawStock.quantityMt < intakeTonnageMt) {
+    throw new Error("Insufficient raw stock for this processing batch.");
+  }
 
   const shrinkageMt = Number((intakeTonnageMt - outputTonnageMt).toFixed(2));
   const seq = 414 + erpStore.processingBatches.length;
@@ -1178,22 +1232,55 @@ export function addProcessingBatchServer(
     shrinkageMt,
     processedAt: new Date().toISOString(),
   };
+  let rawQuantity = Number((rawStock.quantityMt - intakeTonnageMt).toFixed(2));
+  const outputStock = erpStore.warehouseStock.find((stock) => stock.warehouseId === warehouse.id && stock.saltGrade === batch.saltGrade);
+  let outputQuantity = Number(((outputStock === rawStock ? rawQuantity : outputStock?.quantityMt || 0) + outputTonnageMt).toFixed(2));
+  const pool = getPgPool();
+  if (pool) {
+    await withPgTransaction(pool, async (client) => {
+      const stock = await client.query(
+        "SELECT quantity_mt FROM warehouse_stock WHERE warehouse_code = $1 AND salt_grade = 'INDUSTRIAL_RAW_ROCK' FOR UPDATE",
+        [warehouse.code]
+      );
+      if (!stock.rows[0] || Number(stock.rows[0].quantity_mt) < intakeTonnageMt) {
+        throw new Error("Insufficient raw stock for this processing batch.");
+      }
+      rawQuantity = Number(stock.rows[0].quantity_mt) - intakeTonnageMt;
+      await client.query(
+        "UPDATE warehouse_stock SET quantity_mt = quantity_mt - $2, updated_at = NOW() WHERE warehouse_code = $1 AND salt_grade = 'INDUSTRIAL_RAW_ROCK'",
+        [warehouse.code, intakeTonnageMt]
+      );
+      const output = await client.query(
+        `INSERT INTO warehouse_stock (warehouse_code, salt_grade, quantity_mt) VALUES ($1,$2,$3)
+         ON CONFLICT (warehouse_code, salt_grade) DO UPDATE SET quantity_mt = warehouse_stock.quantity_mt + $3, updated_at = NOW()
+         RETURNING quantity_mt`,
+        [warehouse.code, batch.saltGrade, outputTonnageMt]
+      );
+      outputQuantity = Number(output.rows[0].quantity_mt);
+      const result = await client.query(
+        `INSERT INTO processing_batches (batch_code, intake_tonnage_mt, output_tonnage_mt, salt_grade,
+           iodine_ppm, moisture_after_pct, warehouse_id, supervisor_id)
+         SELECT $1,$2,$3,$4::salt_grade,$5,$6,w.id,u.id FROM warehouses w CROSS JOIN users u
+         WHERE w.code = $7 AND lower(u.email) = lower($8) AND u.is_active = TRUE RETURNING id`,
+        [batch.batchCode, intakeTonnageMt, outputTonnageMt, batch.saltGrade, batch.iodinePpm, batch.moistureAfterPct, warehouse.code, actor.email]
+      );
+      if (!result.rows[0]) throw new Error("Warehouse or operator is not provisioned in PostgreSQL.");
+    });
+  }
   erpStore.processingBatches.unshift(batch);
 
-  // Update warehouse stock
+  rawStock.quantityMt = rawQuantity;
   const existingStock = erpStore.warehouseStock.find(
     (s) => s.warehouseId === batch.warehouseId && s.saltGrade === batch.saltGrade
   );
   if (existingStock) {
-    existingStock.quantityMt = Number(
-      (existingStock.quantityMt + batch.outputTonnageMt).toFixed(2)
-    );
+    existingStock.quantityMt = outputQuantity;
   } else {
     erpStore.warehouseStock.push({
       warehouseId: batch.warehouseId,
       warehouseCode: batch.warehouseCode,
       saltGrade: batch.saltGrade,
-      quantityMt: batch.outputTonnageMt,
+      quantityMt: outputQuantity,
     });
   }
 
@@ -1207,7 +1294,7 @@ export function addProcessingBatchServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
+  persistErpStore(false);
   return batch;
 }
 
@@ -1220,6 +1307,18 @@ export async function addFinancialEntryServer(
     ROLE_PERMISSIONS[actor.role].canManageFinance,
     "Only Mine Owner or Finance Officer can post financial entries."
   );
+  if (input.entryType === "SUPPLIER_BILL") {
+    throw new Error("Record supplier bills from the Suppliers and AP Bills module.");
+  }
+  if (!["RECEIVABLE_PAYMENT", "ROYALTY_PAYMENT", "MINE_EXPENSE"].includes(input.entryType)) {
+    throw new Error("Financial entry type is not recognized.");
+  }
+  if (input.currency !== "AFN" && input.currency !== "USD") {
+    throw new Error("Currency must be AFN or USD.");
+  }
+  if (!["CASH", "BANK_TRANSFER", "HAWALA"].includes(input.method)) {
+    throw new Error("Payment method is not recognized.");
+  }
   const amount = requirePositive(input.amount, "Amount");
   const lockedUsdToAfn = requirePositive(input.lockedUsdToAfn, "Locked FX rate");
   const amountAfnEquiv =
@@ -1236,7 +1335,26 @@ export async function addFinancialEntryServer(
     amountAfnEquiv,
     recordedAt: new Date().toISOString(),
   };
-  await persistFinancialEntryPg(entry, actor.email);
+  const pool = getPgPool();
+  let outstandingAfn: number | undefined;
+  if (pool) {
+    await withPgTransaction(pool, async (client) => {
+      if (entry.entryType === "RECEIVABLE_PAYMENT") {
+        const customer = erpStore.customers.find((item) => item.companyName.toLowerCase() === entry.counterparty.toLowerCase());
+        if (!customer) throw new Error("Choose a registered buyer for this payment.");
+        const result = await client.query(
+          "UPDATE customers SET outstanding_afn = GREATEST(0, outstanding_afn - $2) WHERE code = $1 RETURNING outstanding_afn, company_name",
+          [customer.code, amountAfnEquiv]
+        );
+        if (!result.rows[0]) throw new Error("That buyer is not in the database.");
+        outstandingAfn = Number(result.rows[0].outstanding_afn);
+        entry.counterparty = String(result.rows[0].company_name);
+      }
+      await persistFinancialEntryPg(entry, actor.email, client);
+    });
+  } else if (entry.entryType === "RECEIVABLE_PAYMENT" && !erpStore.customers.some((item) => item.companyName.toLowerCase() === entry.counterparty.toLowerCase())) {
+    throw new Error("Choose a registered buyer for this payment.");
+  }
   erpStore.financialLedger.unshift(entry);
 
   if (entry.entryType === "RECEIVABLE_PAYMENT") {
@@ -1244,7 +1362,7 @@ export async function addFinancialEntryServer(
       (c) => c.companyName.toLowerCase() === entry.counterparty.toLowerCase()
     );
     if (cust) {
-      cust.outstandingAfn = Math.max(0, cust.outstandingAfn - amountAfnEquiv);
+      cust.outstandingAfn = outstandingAfn ?? Math.max(0, cust.outstandingAfn - amountAfnEquiv);
     }
   }
 
@@ -1258,15 +1376,15 @@ export async function addFinancialEntryServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
+  persistErpStore(false);
   return entry;
 }
 
-export function updateRoyaltyStatusServer(
+export async function updateRoyaltyStatusServer(
   royaltyId: string,
   status: "FILED" | "PAID",
   actor: StoreActor
-): MompRoyaltyAssessment {
+): Promise<MompRoyaltyAssessment> {
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canManageFinance,
@@ -1290,25 +1408,39 @@ export function updateRoyaltyStatusServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
+  await persistErpStore();
   return item;
 }
 
-export function addHseIncidentServer(
+export async function addHseIncidentServer(
   input: Omit<HseIncident, "id" | "reportedAt">,
-  actor: StoreActor
-): HseIncident {
+  actor: StoreActor,
+  context?: StoreWriteContext
+): Promise<HseIncident> {
+  const store = context?.store ?? erpStore;
   assertCan(actor, ROLE_PERMISSIONS[actor.role].canLogHse, "Role cannot log HSE incidents.");
+  const clientSyncId = input.clientSyncId || crypto.randomUUID();
+  if (!context) {
+    await syncBatchServer({ hse: [{ ...input, clientSyncId }] }, actor);
+    const saved = erpStore.hseIncidents.find((incident) => incident.clientSyncId === clientSyncId);
+    if (!saved) throw new Error("The incident was not committed.");
+    return saved;
+  }
+  const existing = store.hseIncidents.find((item) => item.clientSyncId === clientSyncId);
+  if (existing) return existing;
+  if (!store.zones.some((zone) => zone.code === input.zoneCode)) throw new Error("Unknown mine zone.");
   const incident: HseIncident = {
     ...input,
+    clientSyncId,
     description: requireText(input.description, "Incident description"),
     reportedBy: actor.name,
     id: `hse-${crypto.randomUUID().slice(0, 8)}`,
     reportedAt: new Date().toISOString(),
   };
-  erpStore.hseIncidents.unshift(incident);
+  await persistHseIncidentPg(incident, actor.email, context ? context.executor : getPgPool());
+  store.hseIncidents.unshift(incident);
 
-  erpStore.auditLogs.unshift({
+  store.auditLogs.unshift({
     id: `aud-${crypto.randomUUID().slice(0, 8)}`,
     tableName: "hse_incidents",
     recordRef: incident.zoneCode,
@@ -1318,17 +1450,16 @@ export function addHseIncidentServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
   return incident;
 }
 
-export function logFleetMaintenanceServer(
+export async function logFleetMaintenanceServer(
   assetId: string,
   action: "COMPLETE_SERVICE" | "LOG_BREAKDOWN",
   downtimeDeltaHrs: number,
   note: string,
   actor: StoreActor
-): FleetAsset {
+): Promise<FleetAsset> {
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canCreateExtractionLog,
@@ -1360,14 +1491,14 @@ export function logFleetMaintenanceServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
+  await persistErpStore();
   return asset;
 }
 
-export function addInventoryTransferServer(
+export async function addInventoryTransferServer(
   input: Omit<InventoryTransfer, "id" | "transferCode" | "createdAt">,
   actor: StoreActor
-): InventoryTransfer {
+): Promise<InventoryTransfer> {
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canManageInventory,
@@ -1382,33 +1513,15 @@ export function addInventoryTransferServer(
   if (!fromStock || fromStock.quantityMt < quantityMt) {
     throw new Error("Insufficient stock of that grade in the source warehouse.");
   }
-  fromStock.quantityMt = Number((fromStock.quantityMt - quantityMt).toFixed(2));
-
+  const destWh = erpStore.warehouses.find((w) => w.code === input.toWarehouseCode);
+  const toStock = erpStore.warehouseStock.find((s) => s.warehouseCode === input.toWarehouseCode && s.saltGrade === input.saltGrade);
   if (input.type === "TRANSFER") {
     if (!input.toWarehouseCode) throw new Error("A transfer needs a destination warehouse.");
-    const destWh = erpStore.warehouses.find(
-      (w) => w.code === input.toWarehouseCode
-    );
-    const toStock = erpStore.warehouseStock.find(
-      (s) =>
-        s.warehouseCode === input.toWarehouseCode &&
-        s.saltGrade === input.saltGrade
-    );
-    if (toStock) {
-      toStock.quantityMt = Number((toStock.quantityMt + quantityMt).toFixed(2));
-    } else if (destWh) {
-      erpStore.warehouseStock.push({
-        warehouseId: destWh.id,
-        warehouseCode: destWh.code,
-        saltGrade: input.saltGrade,
-        quantityMt,
-      });
-    } else {
-      fromStock.quantityMt = Number((fromStock.quantityMt + quantityMt).toFixed(2));
-      throw new Error("Destination warehouse was not found.");
-    }
+    if (input.toWarehouseCode === input.fromWarehouseCode) throw new Error("Choose a different destination warehouse.");
+    if (!destWh) throw new Error("Destination warehouse was not found.");
+  } else if (input.type !== "SHRINKAGE_ADJUSTMENT") {
+    throw new Error("Transfer type is not recognized.");
   }
-
   const prefix = input.type === "TRANSFER" ? "TRF" : "ADJ";
   const record: InventoryTransfer = {
     ...input,
@@ -1418,6 +1531,42 @@ export function addInventoryTransferServer(
     transferCode: `${prefix}-2026-0${200 + erpStore.inventoryTransfers.length}`,
     createdAt: new Date().toISOString(),
   };
+  let remaining = Number((fromStock.quantityMt - quantityMt).toFixed(2));
+  let destinationQuantity = Number(((toStock?.quantityMt || 0) + quantityMt).toFixed(2));
+  const pool = getPgPool();
+  if (pool) {
+    await withPgTransaction(pool, async (client) => {
+      const stock = await client.query(
+        "SELECT quantity_mt FROM warehouse_stock WHERE warehouse_code = $1 AND salt_grade = $2 FOR UPDATE",
+        [input.fromWarehouseCode, input.saltGrade]
+      );
+      if (!stock.rows[0] || Number(stock.rows[0].quantity_mt) < quantityMt) throw new Error("Insufficient stock of that grade in the source warehouse.");
+      const updated = await client.query(
+        "UPDATE warehouse_stock SET quantity_mt = quantity_mt - $3, updated_at = NOW() WHERE warehouse_code = $1 AND salt_grade = $2 RETURNING quantity_mt",
+        [input.fromWarehouseCode, input.saltGrade, quantityMt]
+      );
+      remaining = Number(updated.rows[0].quantity_mt);
+      if (input.type === "TRANSFER") {
+        const destination = await client.query(
+          `INSERT INTO warehouse_stock (warehouse_code, salt_grade, quantity_mt) VALUES ($1,$2,$3)
+           ON CONFLICT (warehouse_code, salt_grade) DO UPDATE SET quantity_mt = warehouse_stock.quantity_mt + $3, updated_at = NOW()
+           RETURNING quantity_mt`,
+          [input.toWarehouseCode, input.saltGrade, quantityMt]
+        );
+        destinationQuantity = Number(destination.rows[0].quantity_mt);
+      }
+      await client.query(
+        `INSERT INTO inventory_transfers (transfer_code, transfer_type, from_warehouse, to_warehouse, salt_grade, quantity_mt, reason)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [record.transferCode, input.type, input.fromWarehouseCode, input.toWarehouseCode || null, input.saltGrade, quantityMt, input.reason]
+      );
+    });
+  }
+  fromStock.quantityMt = remaining;
+  if (input.type === "TRANSFER" && destWh) {
+    if (toStock) toStock.quantityMt = destinationQuantity;
+    else erpStore.warehouseStock.push({ warehouseId: destWh.id, warehouseCode: destWh.code, saltGrade: input.saltGrade, quantityMt: destinationQuantity });
+  }
   erpStore.inventoryTransfers.unshift(record);
 
   erpStore.auditLogs.unshift({
@@ -1433,14 +1582,14 @@ export function addInventoryTransferServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
+  persistErpStore(false);
   return record;
 }
 
-export function addContractServer(
+export async function addContractServer(
   input: Omit<TonnageContract, "id" | "contractCode" | "deliveredMt" | "status">,
   actor: StoreActor
-): TonnageContract {
+): Promise<TonnageContract> {
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canManageFinance,
@@ -1464,15 +1613,16 @@ export function addContractServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
+  await persistErpStore();
   return contract;
 }
 
-export function recordInvoicePaymentServer(
+export async function recordInvoicePaymentServer(
   invoiceId: string,
   paymentAfn: number,
-  actor: StoreActor
-): InvoiceRecord {
+  actor: StoreActor,
+  settlement: { method?: FinancialEntry["method"]; reference?: string } = {}
+): Promise<InvoiceRecord> {
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canManageFinance,
@@ -1481,16 +1631,119 @@ export function recordInvoicePaymentServer(
   const inv = erpStore.invoices.find((i) => i.id === invoiceId);
   if (!inv) throw new Error("Invoice not found");
   const payment = requirePositive(paymentAfn, "Payment");
-  const appliedPayment = Math.min(payment, Math.max(0, inv.totalAfn - inv.paidAfn));
-  if (appliedPayment === 0) throw new Error("Invoice is already paid.");
-  inv.paidAfn += appliedPayment;
-  inv.status = inv.paidAfn >= inv.totalAfn ? "PAID" : "PARTIAL";
-  const customer = erpStore.customers.find(
-    (item) => item.companyName.toLowerCase() === inv.customerName.toLowerCase()
-  );
-  if (customer) {
-    customer.outstandingAfn = Math.max(0, customer.outstandingAfn - appliedPayment);
+  const method = settlement.method ?? "CASH";
+  if (!["CASH", "BANK_TRANSFER", "HAWALA"].includes(method)) throw new Error("Payment method is not recognized.");
+  const reference = method === "CASH" ? "" : requireText(settlement.reference, "Payment reference");
+  const debitAccount = method === "CASH" ? "1000" : method === "BANK_TRANSFER" ? "1010" : "1020";
+  const pool = getPgPool();
+  let appliedPayment = Math.min(payment, Math.max(0, inv.totalAfn - inv.paidAfn));
+  let lockedRate = inv.lockedUsdToAfn || erpStore.usdToAfn;
+  const paymentEntryId = crypto.randomUUID();
+  let totalAfn = inv.totalAfn;
+  let paidAfn = inv.paidAfn;
+  let outstandingAfn: number | undefined;
+  let customerCode: string | undefined;
+  const journal: JournalRecord = {
+    entryNumber: `JE-${paymentEntryId.replace(/-/g, "").slice(0, 28)}`,
+    entryDate: new Date().toISOString(),
+    memo: `Invoice payment ${inv.invoiceNumber}`,
+    debitAccountCode: debitAccount,
+    creditAccountCode: "1200",
+    amountAfn: appliedPayment,
+  };
+  if (inv.status === "VOIDED") throw new Error("A voided invoice cannot receive payments.");
+
+  if (pool) {
+    await withPgTransaction(pool, async (client) => {
+      const result = await client.query(
+        `SELECT i.subtotal_amount, i.paid_afn, i.locked_usd_to_afn, i.status,
+                i.customer_id, c.code, c.company_name, c.outstanding_afn
+         FROM invoices i
+         JOIN customers c ON c.id = i.customer_id
+         WHERE i.invoice_number = $1
+         FOR UPDATE`,
+        [inv.invoiceNumber]
+      );
+      const row = result.rows[0];
+      if (!row) throw new Error("Invoice is not in the database.");
+      if (row.status === "VOIDED") throw new Error("A voided invoice cannot receive payments.");
+      const total = Number(row.subtotal_amount);
+      const paid = Number(row.paid_afn);
+      totalAfn = total;
+      paidAfn = paid;
+      customerCode = String(row.code);
+      appliedPayment = Math.min(payment, Math.max(0, total - paid));
+      if (appliedPayment === 0) throw new Error("Invoice is already paid.");
+      lockedRate = Number(row.locked_usd_to_afn) || lockedRate;
+      const nextStatus = paid + appliedPayment >= total ? "PAID" : "PARTIAL";
+      await client.query(
+        `UPDATE invoices SET paid_afn = paid_afn + $2, status = $3 WHERE invoice_number = $1`,
+        [inv.invoiceNumber, appliedPayment, nextStatus]
+      );
+      const balance = await client.query(
+        `UPDATE customers SET outstanding_afn = GREATEST(0, outstanding_afn - $2)
+         WHERE id = $1 RETURNING outstanding_afn`,
+        [row.customer_id, appliedPayment]
+      );
+      outstandingAfn = Number(balance.rows[0].outstanding_afn);
+      const operator = await client.query(
+        "SELECT id FROM users WHERE lower(email) = lower($1) AND is_active = TRUE LIMIT 1",
+        [actor.email]
+      );
+      if (!operator.rows[0]?.id) throw new Error("Operator is not provisioned in PostgreSQL.");
+      await client.query(
+        `INSERT INTO financial_ledger (
+           client_sync_id, invoice_id, entry_type, counterparty, currency,
+           amount, locked_usd_to_afn, amount_afn_equiv, method, hawala_code, bank_ref, recorded_by
+         )
+         SELECT $1, i.id, 'RECEIVABLE_PAYMENT', c.company_name, 'AFN', $2, $3, $2,
+                $4::payment_method, $5, $6, $7
+         FROM invoices i JOIN customers c ON c.id = i.customer_id
+         WHERE i.invoice_number = $8`,
+        [paymentEntryId, appliedPayment, lockedRate, method, method === "HAWALA" ? reference : null, method === "BANK_TRANSFER" ? reference : null, operator.rows[0].id, inv.invoiceNumber]
+      );
+      const posted = await client.query(
+        "INSERT INTO journal_entries (entry_number, memo, posted_by) VALUES ($1,$2,$3) RETURNING id",
+        [journal.entryNumber, journal.memo, operator.rows[0].id]
+      );
+      await client.query(
+        `INSERT INTO journal_lines (journal_id, account_code, debit_afn, credit_afn)
+         VALUES ($1,$3,$2,0),($1,'1200',0,$2)`,
+        [posted.rows[0].id, appliedPayment, debitAccount]
+      );
+    });
   }
+
+  if (appliedPayment === 0) throw new Error("Invoice is already paid.");
+  inv.totalAfn = totalAfn;
+  inv.paidAfn = paidAfn + appliedPayment;
+  inv.status = inv.paidAfn >= inv.totalAfn ? "PAID" : "PARTIAL";
+  inv.lockedUsdToAfn = lockedRate;
+  const customer = erpStore.customers.find(
+    (item) => customerCode ? item.code === customerCode : item.companyName.toLowerCase() === inv.customerName.toLowerCase()
+  );
+  if (customer) customer.outstandingAfn = outstandingAfn ?? Math.max(0, customer.outstandingAfn - appliedPayment);
+  journal.amountAfn = appliedPayment;
+  erpStore.journals.unshift(journal);
+  const debit = erpStore.glAccounts.find((item) => item.code === debitAccount);
+  const credit = erpStore.glAccounts.find((item) => item.code === "1200");
+  if (debit) debit.debitAfn += appliedPayment;
+  if (credit) credit.creditAfn += appliedPayment;
+  erpStore.financialLedger.unshift({
+    id: `fin-${paymentEntryId.slice(0, 8)}`,
+    clientSyncId: paymentEntryId,
+    entryType: "RECEIVABLE_PAYMENT",
+    counterparty: inv.customerName,
+    currency: "AFN",
+    amount: appliedPayment,
+    lockedUsdToAfn: lockedRate,
+    amountAfnEquiv: appliedPayment,
+    method,
+    hawalaCode: method === "HAWALA" ? reference : undefined,
+    bankRef: method === "BANK_TRANSFER" ? reference : undefined,
+    recordedBy: actor.name,
+    recordedAt: new Date().toISOString(),
+  });
 
   erpStore.auditLogs.unshift({
     id: `aud-${crypto.randomUUID().slice(0, 8)}`,
@@ -1502,32 +1755,46 @@ export function recordInvoicePaymentServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
+  persistErpStore(false);
   return inv;
 }
 
-export function addAttendanceServer(
+export async function addAttendanceServer(
   input: Omit<AttendanceRecord, "id" | "syncState">,
-  actor: StoreActor
-): AttendanceRecord {
+  actor: StoreActor,
+  context?: StoreWriteContext
+): Promise<AttendanceRecord> {
+  const store = context?.store ?? erpStore;
   const perms = ROLE_PERMISSIONS[actor.role];
   assertCan(
     actor,
     perms.canLogHse || perms.canManagePayroll || perms.canCreateExtractionLog,
     "Role cannot record attendance."
   );
-  const existing = erpStore.attendanceRecords.find(
+  const clientSyncId = requireText(input.clientSyncId, "clientSyncId");
+  if (!context) {
+    await syncBatchServer({ attendance: [input] }, actor);
+    const saved = erpStore.attendanceRecords.find((record) => record.clientSyncId === clientSyncId);
+    if (!saved) throw new Error("The attendance record was not committed.");
+    return saved;
+  }
+  const existing = store.attendanceRecords.find(
     (a) => a.clientSyncId === input.clientSyncId
   );
   if (existing) return existing;
 
   const rec: AttendanceRecord = {
     ...input,
+    clientSyncId: requireText(input.clientSyncId, "clientSyncId"),
+    employeeCode: requireText(input.employeeCode, "Employee code"),
+    fullName: requireText(input.fullName, "Full name"),
     id: `att-${crypto.randomUUID().slice(0, 8)}`,
     syncState: "SYNCED",
   };
-  erpStore.attendanceRecords.unshift(rec);
-  erpStore.auditLogs.unshift({
+  if (!Number.isFinite(new Date(rec.checkInAt).getTime())) throw new Error("A valid check-in time is required.");
+  await persistAttendancePg(rec, actor.email, context ? context.executor : getPgPool());
+  store.attendanceRecords.unshift(rec);
+  store.auditLogs.unshift({
     id: `aud-${crypto.randomUUID().slice(0, 8)}`,
     tableName: "attendance",
     recordRef: rec.employeeCode,
@@ -1537,14 +1804,13 @@ export function addAttendanceServer(
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-  persistErpStore();
   return rec;
 }
 
-export function addPpeIssuanceServer(
+export async function addPpeIssuanceServer(
   input: Omit<PpeIssuance, "id">,
   actor: StoreActor
-): PpeIssuance {
+): Promise<PpeIssuance> {
   assertCan(actor, ROLE_PERMISSIONS[actor.role].canLogHse, "Role cannot issue PPE records.");
   const rec: PpeIssuance = {
     ...input,
@@ -1552,11 +1818,11 @@ export function addPpeIssuanceServer(
     id: `ppe-${crypto.randomUUID().slice(0, 8)}`,
   };
   erpStore.ppeIssuances.unshift(rec);
-  persistErpStore();
+  await persistErpStore();
   return rec;
 }
 
-export function setExchangeRateServer(rate: number, actor: StoreActor): number {
+export async function setExchangeRateServer(rate: number, actor: StoreActor): Promise<number> {
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canManageFinance,
@@ -1564,8 +1830,112 @@ export function setExchangeRateServer(rate: number, actor: StoreActor): number {
   );
   const locked = requirePositive(rate, "FX rate");
   erpStore.usdToAfn = locked;
-  persistErpStore();
+  await persistErpStore();
   return locked;
+}
+
+let batchSyncQueue: Promise<void> = Promise.resolve();
+
+export async function syncBatchServer(body: Record<string, unknown>, actor: StoreActor) {
+  const previous = batchSyncQueue;
+  let release = () => {};
+  batchSyncQueue = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try {
+    return await applySyncBatch(body, actor);
+  } finally {
+    release();
+  }
+}
+
+async function applySyncBatch(body: Record<string, unknown>, actor: StoreActor) {
+  function records<T>(key: string): T[] {
+    const value = body[key] ?? [];
+    if (!Array.isArray(value) || value.some((item) => !item || typeof item !== "object" || Array.isArray(item))) {
+      throw new Error(`${key} must be an array of records.`);
+    }
+    return value as T[];
+  }
+  const tickets = records<WeighbridgeTicket>("tickets");
+  const extractions = records<ExtractionLog>("extractions");
+  const attendance = records<AttendanceRecord>("attendance");
+  const hse = records<HseIncident>("hse");
+  const perms = ROLE_PERMISSIONS[actor.role];
+  const skipped: string[] = [];
+  if (tickets.length && !perms.canCreateWeighbridge) skipped.push("tickets");
+  if (extractions.length && !perms.canCreateExtractionLog) skipped.push("extractions");
+  if (attendance.length && !perms.canLogHse && !perms.canManagePayroll && !perms.canCreateExtractionLog) skipped.push("attendance");
+  if (hse.length && !perms.canLogHse) skipped.push("hse");
+
+  const before = structuredClone(erpStore);
+  const staged = structuredClone(before);
+  const result = {
+    syncedTicketSyncIds: [] as string[],
+    syncedExtractionSyncIds: [] as string[],
+    syncedAttendanceSyncIds: [] as string[],
+    syncedHseSyncIds: [] as string[],
+    skipped,
+  };
+  const save = async (executor: PgExecutor | null) => {
+    const context = { store: staged, executor };
+    if (!skipped.includes("tickets")) for (const ticket of tickets) {
+      const saved = await addWeighbridgeTicketServer(ticket, actor, context);
+      result.syncedTicketSyncIds.push(saved.clientSyncId);
+    }
+    if (!skipped.includes("extractions")) for (const log of extractions) {
+      const saved = await addExtractionLogServer(log, actor, context);
+      result.syncedExtractionSyncIds.push(saved.clientSyncId);
+    }
+    if (!skipped.includes("attendance")) for (const record of attendance) {
+      const saved = await addAttendanceServer(record, actor, context);
+      result.syncedAttendanceSyncIds.push(saved.clientSyncId);
+    }
+    if (!skipped.includes("hse")) for (const incident of hse) {
+      const saved = await addHseIncidentServer(incident, actor, context);
+      if (saved.clientSyncId) result.syncedHseSyncIds.push(saved.clientSyncId);
+    }
+    if (executor) {
+      for (const zone of staged.zones) {
+        const delta = zone.todayExtractedMt - (before.zones.find((item) => item.code === zone.code)?.todayExtractedMt ?? zone.todayExtractedMt);
+        if (delta) await executor.query("UPDATE mine_zones SET today_extracted_mt = today_extracted_mt + $2 WHERE code = $1", [zone.code, delta]);
+      }
+      for (const asset of staged.fleetAssets) {
+        const delta = asset.engineHours - (before.fleetAssets.find((item) => item.assetCode === asset.assetCode)?.engineHours ?? asset.engineHours);
+        if (delta) await executor.query(
+          `UPDATE equipment_fleet SET engine_hours = engine_hours + $2,
+             status = CASE WHEN engine_hours + $2 >= next_service_hours AND status = 'OPERATIONAL' THEN 'SERVICE_DUE' ELSE status END
+           WHERE asset_code = $1`,
+          [asset.assetCode, delta]
+        );
+      }
+    }
+  };
+  const pool = getPgPool();
+  if (pool) await withPgTransaction(pool, save);
+  else await save(null);
+
+  function mergeAdded<T>(target: T[], source: T[], baseline: T[], key: (item: T) => string) {
+    const existing = new Set([...target, ...baseline].map(key));
+    const added = source.filter((item) => !existing.has(key(item)));
+    target.unshift(...added);
+    return added;
+  }
+  mergeAdded(erpStore.weighbridgeTickets, staged.weighbridgeTickets, before.weighbridgeTickets, (item) => item.clientSyncId);
+  const addedExtractions = mergeAdded(erpStore.extractionLogs, staged.extractionLogs, before.extractionLogs, (item) => item.clientSyncId);
+  mergeAdded(erpStore.attendanceRecords, staged.attendanceRecords, before.attendanceRecords, (item) => item.clientSyncId);
+  mergeAdded(erpStore.hseIncidents, staged.hseIncidents, before.hseIncidents, (item) => item.clientSyncId || item.id);
+  mergeAdded(erpStore.auditLogs, staged.auditLogs, before.auditLogs, (item) => item.id);
+  for (const log of addedExtractions) {
+    const zone = erpStore.zones.find((item) => item.code === log.zoneCode);
+    if (zone) zone.todayExtractedMt = Number((zone.todayExtractedMt + log.rawTonnageMt).toFixed(2));
+    const asset = erpStore.fleetAssets.find((item) => item.assetCode === log.equipmentCode);
+    if (asset && log.engineHoursDelta > 0) {
+      asset.engineHours = Number((asset.engineHours + log.engineHoursDelta).toFixed(1));
+      if (asset.engineHours >= asset.nextServiceHours && asset.status === "OPERATIONAL") asset.status = "SERVICE_DUE";
+    }
+  }
+  persistErpStore(false);
+  return result;
 }
 
 

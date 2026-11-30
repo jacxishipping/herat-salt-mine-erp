@@ -67,6 +67,7 @@ async function run(sql: string, params: unknown[] = []): Promise<void> {
     await pool.query(sql, params);
   } catch (err) {
     console.error("pg-mirror", err instanceof Error ? err.message : err);
+    throw err;
   }
 }
 
@@ -565,7 +566,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
   if (!getPgPool()) return;
   assignIdentities(store);
   const actor = (await userId()) || "";
-  if (!actor) return;
+  if (!actor) throw new Error("A PostgreSQL operator is required to synchronize the ERP ledger.");
 
   for (const zone of store.zones) {
     await run(
@@ -646,6 +647,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
       }
     } catch (err) {
       console.error("pg-mirror ticket", err instanceof Error ? err.message : err);
+      throw err;
     }
   }
 
@@ -667,6 +669,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
       });
     } catch (err) {
       console.error("pg-mirror extraction", err instanceof Error ? err.message : err);
+      throw err;
     }
   }
 
@@ -674,10 +677,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
     await run(
       `INSERT INTO warehouse_stock (warehouse_code, salt_grade, quantity_mt, capacity_mt)
        VALUES ($1,$2,$3,$4)
-       ON CONFLICT (warehouse_code, salt_grade) DO UPDATE SET
-         quantity_mt = EXCLUDED.quantity_mt,
-         capacity_mt = EXCLUDED.capacity_mt,
-         updated_at = NOW()`,
+       ON CONFLICT (warehouse_code, salt_grade) DO NOTHING`,
       [item.warehouseCode, item.saltGrade, item.quantityMt, null]
     );
   }
@@ -725,8 +725,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
       `INSERT INTO customers (code, company_name, customer_type, credit_limit_usd, credit_limit_afn, outstanding_afn, preferred_currency, phone)
        VALUES ($1,$2,$3,$4,$5,$6,'AFN',$7)
        ON CONFLICT (code) DO UPDATE SET
-         credit_limit_afn = EXCLUDED.credit_limit_afn,
-         outstanding_afn = EXCLUDED.outstanding_afn`,
+         credit_limit_afn = EXCLUDED.credit_limit_afn`,
       [
         customer.code,
         customer.companyName,
@@ -744,7 +743,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
       `INSERT INTO tonnage_contracts (contract_code, customer_name, salt_grade, contracted_mt, delivered_mt, tier_price_afn_per_mt, currency, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT (contract_code) DO UPDATE SET
-         delivered_mt = EXCLUDED.delivered_mt,
+         delivered_mt = GREATEST(tonnage_contracts.delivered_mt, EXCLUDED.delivered_mt),
          status = EXCLUDED.status`,
       [
         contract.contractCode,
@@ -773,8 +772,12 @@ export async function pushStore(store: ErpServerState): Promise<void> {
        LEFT JOIN weighbridge_tickets t ON t.ticket_number = $10
        WHERE c.company_name = $11
        ON CONFLICT (invoice_number) DO UPDATE SET
-         paid_afn = EXCLUDED.paid_afn,
-         status = EXCLUDED.status`,
+         paid_afn = GREATEST(invoices.paid_afn, EXCLUDED.paid_afn),
+         status = CASE
+           WHEN invoices.status = 'VOIDED' THEN invoices.status
+           WHEN GREATEST(invoices.paid_afn, EXCLUDED.paid_afn) >= invoices.subtotal_amount THEN 'PAID'
+           WHEN GREATEST(invoices.paid_afn, EXCLUDED.paid_afn) > 0 THEN 'PARTIAL'
+           ELSE EXCLUDED.status END`,
       [
         invoice.invoiceNumber,
         rateId,
@@ -796,6 +799,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
       await persistFinancialEntryPg({ ...entry, clientSyncId: entry.clientSyncId }, OPERATOR);
     } catch (err) {
       console.error("pg-mirror finance", err instanceof Error ? err.message : err);
+      throw err;
     }
   }
 
@@ -885,7 +889,19 @@ export async function pushStore(store: ErpServerState): Promise<void> {
 }
 
 let pushChain: Promise<void> = Promise.resolve();
+let lastPushError: string | null = null;
 
-export function schedulePgPush(store: ErpServerState) {
-  pushChain = pushChain.then(() => pushStore(store)).catch(() => undefined);
+export function getPgSyncStatus() {
+  return { lastError: lastPushError };
+}
+
+export function schedulePgPush(store: ErpServerState): Promise<void> {
+  const push = pushChain.then(() => pushStore(store)).then(() => {
+    lastPushError = null;
+  });
+  pushChain = push.catch((error) => {
+    lastPushError = error instanceof Error ? error.message : "PostgreSQL synchronization failed.";
+    console.error("ERP PostgreSQL synchronization failed", error);
+  });
+  return push;
 }

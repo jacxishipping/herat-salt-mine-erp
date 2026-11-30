@@ -329,7 +329,7 @@ public sealed partial class PostgresLedger
             existing.DriverName = reader.GetString(5);
             existing.DriverTazkira = reader.GetString(6);
             var detail = reader.GetString(7);
-            if (!string.IsNullOrWhiteSpace(detail)) existing.CounterpartyName = detail;
+            existing.DestinationDetail = detail;
             existing.SaltGrade = reader.GetString(8);
             existing.DestinationType = reader.GetString(9);
             existing.GrossWeightKg = (double)reader.GetDecimal(10);
@@ -423,7 +423,7 @@ public sealed partial class PostgresLedger
                 insert.Parameters.AddWithValue("tazkira", Clip(ticket.DriverTazkira, 40));
                 insert.Parameters.AddWithValue("grade", ticket.SaltGrade);
                 insert.Parameters.AddWithValue("dest", ticket.DestinationType);
-                insert.Parameters.Add("detail", NpgsqlDbType.Varchar).Value = (object?)NullIfBlank(ticket.CounterpartyName, 200) ?? DBNull.Value;
+                insert.Parameters.Add("detail", NpgsqlDbType.Varchar).Value = (object?)NullIfBlank(ticket.DestinationDetail, 200) ?? DBNull.Value;
                 insert.Parameters.Add("gross", NpgsqlDbType.Numeric).Value = (decimal)ticket.GrossWeightKg;
                 insert.Parameters.Add("tare", NpgsqlDbType.Numeric).Value = (decimal)ticket.TareWeightKg;
                 insert.Parameters.AddWithValue("scale", Clip(ticket.ScaleDeviceId, 40, "KANTA-GHR-01"));

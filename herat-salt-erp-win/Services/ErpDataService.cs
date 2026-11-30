@@ -109,7 +109,6 @@ public sealed class ErpDataService
                     if (loaded.Operators.Count == 0) loaded.Operators = BuildSeedSnapshot().Operators;
                     if (loaded.ChartOfAccounts.Count == 0)
                         loaded.ChartOfAccounts = BuildSeedSnapshot().ChartOfAccounts;
-                    DropDemo(loaded);
                     _postgres.MergeInto(loaded);
                     return loaded;
                 }
@@ -118,46 +117,9 @@ public sealed class ErpDataService
         catch { /* fall through to seed */ }
 
         var seed = BuildSeedSnapshot();
-        DropDemo(seed);
         Save(seed);
         _postgres.MergeInto(seed);
         return seed;
-    }
-
-    private static void DropDemo(ErpLocalSnapshot snapshot)
-    {
-        var hadDemo =
-            snapshot.WeighbridgeTickets.Any(t => t.TicketNumber.StartsWith("KNT-", StringComparison.OrdinalIgnoreCase)) ||
-            snapshot.Customers.Any(c => c.Code == "CUS-EXP-001") ||
-            snapshot.FleetAssets.Any(a => a.AssetCode == "EXC-CAT336-02") ||
-            snapshot.PayrollRecords.Any(e => e.EmployeeCode == "EMP-GHR-011");
-        if (!hadDemo) return;
-        snapshot.WeighbridgeTickets.RemoveAll(t => t.TicketNumber.StartsWith("KNT-", StringComparison.OrdinalIgnoreCase));
-        snapshot.Customers.RemoveAll(c => !c.Code.StartsWith("CUS-W-", StringComparison.OrdinalIgnoreCase));
-        snapshot.Invoices.RemoveAll(i =>
-            i.TicketNumber.StartsWith("KNT-", StringComparison.OrdinalIgnoreCase) ||
-            i.InvoiceNumber.StartsWith("INV-2026-", StringComparison.OrdinalIgnoreCase));
-        snapshot.PayrollRecords.RemoveAll(e => !e.EmployeeCode.StartsWith("EMP-W-", StringComparison.OrdinalIgnoreCase));
-        snapshot.MineExpenses.RemoveAll(e => !e.ExpenseCode.StartsWith("WX", StringComparison.OrdinalIgnoreCase));
-        snapshot.FinancialLedger.RemoveAll(e =>
-            e.ClientSyncId is "a1000000-0000-4000-8000-000000000011" or "a1000000-0000-4000-8000-000000000012");
-        snapshot.AuditLogs.RemoveAll(a => a.RecordRef.StartsWith("KNT-", StringComparison.OrdinalIgnoreCase));
-        snapshot.ExtractionLogs.Clear();
-        snapshot.FleetAssets.Clear();
-        snapshot.WarehouseStocks.Clear();
-        snapshot.InventoryTransfers.Clear();
-        snapshot.ProcessingBatches.Clear();
-        snapshot.Contracts.Clear();
-        snapshot.SupplierBills.Clear();
-        snapshot.MompRoyalties.Clear();
-        snapshot.AttendanceRecords.Clear();
-        snapshot.PpeIssuances.Clear();
-        snapshot.HseIncidents.Clear();
-        snapshot.JournalEntries.Clear();
-        snapshot.QcLabTests.Clear();
-        snapshot.ExportShipments.Clear();
-        snapshot.ConsumableItems.Clear();
-        snapshot.GovernmentObligations.Clear();
     }
 
     public void Save(ErpLocalSnapshot snapshot)

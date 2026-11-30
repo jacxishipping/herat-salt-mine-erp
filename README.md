@@ -29,3 +29,34 @@ To build a standalone `dist\HeratSaltErp.exe`:
 cd herat-salt-erp
 docker compose up --build
 ```
+
+## Validation
+
+Run the web checks from the repository root after installing the web dependencies:
+
+```powershell
+npm --prefix herat-salt-erp run build
+npm --prefix herat-salt-erp run lint
+npm --prefix herat-salt-erp test
+```
+
+The tests exercise transaction rollback, payment retries, stock conservation, asynchronous route errors, and offline batch synchronization. HTTP integration starts the production build on an ephemeral loopback port with a temporary store and PostgreSQL disabled. No running application is required. Build before running the complete test suite. For store and route unit tests alone, run `node --test herat-salt-erp\tests\regressions.test.mjs`.
+
+Compile and test the desktop app with the .NET 8 SDK:
+
+```powershell
+dotnet build herat-salt-erp-win\HeratSaltErp.csproj --configuration Release
+dotnet test herat-salt-erp-win.tests\HeratSaltErp.Tests.csproj --configuration Release
+```
+
+Desktop regression tests cover hardware read failure, explicit simulation, and independent buyer/destination cache fields. Build outputs remain under the ignored `bin` and `obj` directories.
+
+## Persistence and synchronization
+
+Financial operations commit their related PostgreSQL records together before publishing local balances. Warehouse processing consumes industrial raw salt in the selected warehouse and credits only the actual output grade. Transfers update both stock balances and the transfer record in one transaction. Background mirroring does not overwrite existing database stock or customer receivable balances.
+
+Offline sync stages all permitted records and commits them as one transaction. A failed batch stays queued for retry; unauthorized record categories remain queued until an operator with the required role signs in. Single-record ticket, extraction, attendance, and HSE routes use the same sync path. Mirror failures are returned to callers and exposed by the health endpoint; a failed push does not block later retries.
+
+Invoice settlement defaults to cash, as labeled in the web app. `PATCH /api/v1/contracts` also accepts `paymentMethod` (`CASH`, `BANK_TRANSFER`, or `HAWALA`) and `paymentReference` (required for bank and hawala payments). Settlement records a payment ledger entry and a balanced journal and caps payment at the remaining invoice balance.
+
+The web cache defaults to `herat-salt-erp\data\erp-store.json`; set `ERP_STORE_PATH` to use a separate runtime data file. Persisted business records are retained even when their numbers resemble demonstration data. Windows scale capture fails explicitly when hardware is unavailable; simulated weights require the explicit diagnostic `allowSimulation` argument.

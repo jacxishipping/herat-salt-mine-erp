@@ -69,7 +69,7 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
     return () => {
       cancel = true;
     };
-  }, [role]);
+  }, [role, loadSettings]);
 
   async function commit(body: Record<string, unknown>, success: string) {
     setError(null);
@@ -236,7 +236,11 @@ function LanguagePreference({ lang, onLanguageChange }: { lang: LangCode; onLang
 
 function ZoneEditor({ zone, onSave }: { zone: MineZone; onSave: (zone: MineZone) => void }) {
   const [draft, setDraft] = useState(zone);
-  useEffect(() => setDraft(zone), [zone]);
+  const [previous, setPrevious] = useState(zone);
+  if (previous !== zone) {
+    setPrevious(zone);
+    setDraft(zone);
+  }
   return (
     <div className="surface p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -263,7 +267,11 @@ function ZoneEditor({ zone, onSave }: { zone: MineZone; onSave: (zone: MineZone)
 
 function WarehouseEditor({ warehouse, onSave }: { warehouse: Warehouse; onSave: (warehouse: Warehouse) => void }) {
   const [draft, setDraft] = useState(warehouse);
-  useEffect(() => setDraft(warehouse), [warehouse]);
+  const [previous, setPrevious] = useState(warehouse);
+  if (previous !== warehouse) {
+    setPrevious(warehouse);
+    setDraft(warehouse);
+  }
   return (
     <div className="surface p-4 space-y-3">
       <span className="chip active mono text-[11px]">{draft.code}</span>
@@ -286,7 +294,11 @@ function WarehouseEditor({ warehouse, onSave }: { warehouse: Warehouse; onSave: 
 
 function CustomerEditor({ customer, onSave }: { customer: CustomerAccount; onSave: (customer: CustomerAccount) => void }) {
   const [draft, setDraft] = useState(customer);
-  useEffect(() => setDraft(customer), [customer]);
+  const [previous, setPrevious] = useState(customer);
+  if (previous !== customer) {
+    setPrevious(customer);
+    setDraft(customer);
+  }
   return (
     <div className="surface p-4 space-y-3">
       <span className="chip active mono text-[11px]">{draft.code}</span>
@@ -321,7 +333,11 @@ function OperatorEditor({
   onSave: (operator: OperatorAccount & { password: string }) => void;
 }) {
   const [draft, setDraft] = useState({ ...operator, password: "" });
-  useEffect(() => setDraft({ ...operator, password: "" }), [operator]);
+  const [previous, setPrevious] = useState(operator);
+  if (previous !== operator) {
+    setPrevious(operator);
+    setDraft({ ...operator, password: "" });
+  }
   return (
     <div className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end pt-3" style={{ borderTop: "1px solid var(--border-hair)" }}>
       <Field label="Name" value={draft.fullName} onChange={(value) => setDraft({ ...draft, fullName: value })} />

@@ -21,7 +21,7 @@ export async function PATCH(request: Request) {
   try {
     const actor = requireActor(request);
     const body = await request.json();
-    const usdToAfn = setExchangeRateServer(Number(body.usdToAfn), actor);
+    const usdToAfn = await setExchangeRateServer(Number(body.usdToAfn), actor);
     return NextResponse.json({ usdToAfn });
   } catch (err) {
     return jsonError(err, "FX update failed");

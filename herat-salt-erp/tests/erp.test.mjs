@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { startTestServer } from "./helpers/http-server.mjs";
 
 // Pure-Node verification of core ERP invariants (JWT, QR integrity, FX & Kanta math)
 
@@ -61,11 +62,7 @@ test("Dual-currency AFN/USD conversion preserves locked FX rate", () => {
 });
 
 test("API integration: Weighbridge RBAC voiding, Processing stock, & Auth JWT", async (t) => {
-  const baseUrl = process.env.ERP_TEST_URL;
-  if (!baseUrl) {
-    t.skip("ERP_TEST_URL not set; skipping live HTTP integration checks");
-    return;
-  }
+  const baseUrl = process.env.ERP_TEST_URL || await startTestServer(t);
 
   const openState = await fetch(`${baseUrl}/api/v1/erp/state`);
   assert.equal(openState.status, 401);
@@ -198,4 +195,44 @@ test("API integration: Weighbridge RBAC voiding, Processing stock, & Auth JWT", 
   const voidedData = await ownerApproveRes.json();
   assert.equal(voidedData.ticket.status, "VOIDED");
   assert.equal(voidedData.ticket.voidApprovedBy, "Abdul Hameed Faizi");
+
+  if (!process.env.ERP_TEST_URL) {
+    const ownerAuth = { "Content-Type": "application/json", Authorization: `Bearer ${ownerData.token}` };
+    await t.test("processing consumes raw stock through the production HTTP route", async () => {
+      const response = await fetch(`${baseUrl}/api/v1/processing`, {
+        method: "POST", headers: ownerAuth,
+        body: JSON.stringify({ batch: { intakeTonnageMt: 10, outputTonnageMt: 8, saltGrade: "REFINED_IODIZED_25KG", iodinePpm: 40, moistureAfterPct: 0.5, warehouseId: "wh-1" } }),
+      });
+      assert.equal(response.status, 201);
+      assert.equal((await response.json()).batch.shrinkageMt, 2);
+      const state = await (await fetch(`${baseUrl}/api/v1/erp/state`, { headers: ownerAuth })).json();
+      assert.equal(state.warehouseStock.find((item) => item.saltGrade === "INDUSTRIAL_RAW_ROCK").quantityMt, 90);
+      assert.equal(state.warehouseStock.find((item) => item.saltGrade === "REFINED_IODIZED_25KG").quantityMt, 13);
+    });
+
+    await t.test("invoice settlement returns committed balances and rejects duplicate payment", async () => {
+      const pay = (paymentAfn) => fetch(`${baseUrl}/api/v1/contracts`, { method: "PATCH", headers: ownerAuth, body: JSON.stringify({ invoiceId: "invoice-1", paymentAfn }) });
+      const partial = await pay(40);
+      assert.equal(partial.status, 200);
+      assert.equal((await partial.json()).invoice.status, "PARTIAL");
+      const complete = await pay(100);
+      assert.equal(complete.status, 200);
+      assert.equal((await complete.json()).invoice.paidAfn, 100);
+      assert.equal((await pay(1)).status, 400);
+      const state = await (await fetch(`${baseUrl}/api/v1/erp/state`, { headers: ownerAuth })).json();
+      assert.equal(state.financialLedger.reduce((total, entry) => total + entry.amountAfnEquiv, 0), 100);
+      assert.equal(state.financialLedger.every((entry) => entry.method === "CASH"), true);
+    });
+
+    await t.test("a later invalid record prevents partial HTTP batch synchronization", async () => {
+      const first = { ...ticket, id: undefined, ticketNumber: "TEST-ATOMIC-1", clientSyncId: crypto.randomUUID(), status: "ACTIVE" };
+      const response = await fetch(`${baseUrl}/api/v1/sync/batch`, {
+        method: "POST", headers: ownerAuth,
+        body: JSON.stringify({ tickets: [first, { ...first, ticketNumber: "TEST-ATOMIC-2", clientSyncId: crypto.randomUUID(), grossWeightKg: 1 }] }),
+      });
+      assert.equal(response.status, 400);
+      const state = await (await fetch(`${baseUrl}/api/v1/erp/state`, { headers: ownerAuth })).json();
+      assert.equal(state.weighbridgeTickets.some((item) => item.clientSyncId === first.clientSyncId), false);
+    });
+  }
 });

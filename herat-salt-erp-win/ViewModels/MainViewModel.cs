@@ -866,9 +866,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void CaptureRs232Scale()
     {
-        var (weightKg, mode, scaleId) = _kantaService.CaptureWeight(SettingsComPort, SettingsBaudRate);
-        TicketGrossKg = weightKg;
-        ShowToast($"Locked {weightKg:N0} kg from {scaleId} ({mode})");
+        var reading = _kantaService.CaptureWeight(SettingsComPort, SettingsBaudRate);
+        if (!reading.Success)
+        {
+            ShowToast(reading.Error);
+            return;
+        }
+        TicketGrossKg = reading.WeightKg;
+        ShowToast($"Locked {reading.WeightKg:N0} kg from {reading.ScaleId} ({reading.Mode})");
     }
 
     private void IssueWeighbridgeTicket()
@@ -1288,9 +1293,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void TestKantaPort()
     {
-        var (weightKg, mode, scaleId) = _kantaService.CaptureWeight(SettingsComPort, SettingsBaudRate);
-        KantaDiagnosticStatus = $"[{DateTime.Now:HH:mm:ss}] OK — {scaleId} ({SettingsComPort} @ {SettingsBaudRate} baud) read {weightKg:N0} kg via {mode}";
-        ShowToast($"Kanta test passed: {weightKg:N0} kg ({mode})");
+        var reading = _kantaService.CaptureWeight(SettingsComPort, SettingsBaudRate);
+        if (!reading.Success)
+        {
+            KantaDiagnosticStatus = $"[{DateTime.Now:HH:mm:ss}] FAILED — {reading.Error}";
+            ShowToast(reading.Error);
+            return;
+        }
+        KantaDiagnosticStatus = $"[{DateTime.Now:HH:mm:ss}] OK — {reading.ScaleId} ({SettingsComPort} @ {SettingsBaudRate} baud) read {reading.WeightKg:N0} kg via {reading.Mode}";
+        ShowToast($"Kanta test passed: {reading.WeightKg:N0} kg ({reading.Mode})");
     }
 
     private void BackupDatabase()

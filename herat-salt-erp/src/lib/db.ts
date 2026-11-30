@@ -1,13 +1,38 @@
 import crypto from "crypto";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { UserRole } from "@/types/erp";
 import {
   ExtractionLog,
+  AttendanceRecord,
   FinancialEntry,
+  HseIncident,
   WeighbridgeTicket,
 } from "@/types/erp";
 
 const globalForPg = globalThis as unknown as { pgPool?: Pool };
+
+export type PgExecutor = Pool | PoolClient;
+
+export async function withPgTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  let releaseError: Error | undefined;
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error("PostgreSQL rollback failed", rollbackError);
+      releaseError = rollbackError instanceof Error ? rollbackError : new Error("Rollback failed");
+    }
+    throw error;
+  } finally {
+    client.release(releaseError);
+  }
+}
 
 export function isPostgresConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL);
@@ -82,8 +107,7 @@ export async function checkPostgresHealth(): Promise<{
   }
 }
 
-async function lookupUserId(email: string): Promise<string> {
-  const pool = getPgPool();
+async function lookupUserId(email: string, pool: PgExecutor | null = getPgPool()): Promise<string> {
   if (!pool) throw new Error("PostgreSQL is not configured");
   const res = await pool.query(
     "SELECT id FROM users WHERE lower(email) = lower($1) AND is_active = TRUE LIMIT 1",
@@ -100,9 +124,9 @@ function num(value: unknown): number {
 }
 
 export async function findMirroredTicket(
-  clientSyncId: string
+  clientSyncId: string,
+  pool: PgExecutor | null = getPgPool()
 ): Promise<WeighbridgeTicket | null> {
-  const pool = getPgPool();
   if (!pool) return null;
   const res = await pool.query(
     `SELECT t.id, t.client_sync_id, t.ticket_number, t.direction, t.status,
@@ -185,10 +209,9 @@ export async function persistWeighbridgeTicketPg(params: {
   unitPriceAfnPerMt?: number;
   lockedUsdToAfn?: number;
   status?: string;
-}): Promise<void> {
-  const pool = getPgPool();
+}, pool: PgExecutor | null = getPgPool()): Promise<void> {
   if (!pool) return;
-  const operatorId = await lookupUserId(params.operatorEmail);
+  const operatorId = await lookupUserId(params.operatorEmail, pool);
   let zoneId: string | null = null;
   if (params.zoneCode) {
     const zone = await pool.query("SELECT id FROM mine_zones WHERE code = $1 LIMIT 1", [
@@ -287,23 +310,22 @@ export async function persistExtractionLogPg(params: {
   moisturePct: number;
   offlineCreatedAt: string;
   operatorEmail: string;
-}): Promise<void> {
-  const pool = getPgPool();
-  if (!pool) return;
+}, pool: PgExecutor | null = getPgPool()): Promise<boolean> {
+  if (!pool) return true;
   const [zone, operatorId] = await Promise.all([
     pool.query("SELECT id FROM mine_zones WHERE code = $1 LIMIT 1", [params.zoneCode]),
-    lookupUserId(params.operatorEmail),
+    lookupUserId(params.operatorEmail, pool),
   ]);
   if (!zone.rows[0]?.id) {
     throw new Error(`Unknown mine zone ${params.zoneCode}.`);
   }
-  await pool.query(
+  const result = await pool.query(
     `INSERT INTO extraction_logs (
       client_sync_id, zone_id, shift_code, log_date, method, raw_tonnage_mt,
       crew_lead_name, fuel_used_l, engine_hours_delta, moisture_pct,
       offline_created_at, created_by
     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-    ON CONFLICT (client_sync_id) DO NOTHING`,
+    ON CONFLICT (client_sync_id) DO NOTHING RETURNING client_sync_id`,
     [
       params.clientSyncId,
       zone.rows[0].id,
@@ -319,6 +341,33 @@ export async function persistExtractionLogPg(params: {
       operatorId,
     ]
   );
+  return result.rows.length > 0;
+}
+
+function mapExtraction(row: Record<string, unknown>): ExtractionLog {
+  return {
+    id: String(row.client_sync_id), clientSyncId: String(row.client_sync_id),
+    zoneId: String(row.zone_id), zoneCode: String(row.zone_code),
+    shiftCode: row.shift_code as ExtractionLog["shiftCode"],
+    logDate: new Date(String(row.log_date)).toISOString().slice(0, 10),
+    method: row.method as ExtractionLog["method"], rawTonnageMt: num(row.raw_tonnage_mt),
+    crewLeadName: String(row.crew_lead_name), equipmentCode: "", fuelUsedL: num(row.fuel_used_l),
+    engineHoursDelta: num(row.engine_hours_delta), moisturePct: num(row.moisture_pct),
+    notes: row.notes ? String(row.notes) : undefined,
+    offlineCreatedAt: new Date(String(row.offline_created_at)).toISOString(),
+    syncedAt: row.synced_at ? new Date(String(row.synced_at)).toISOString() : undefined,
+    syncState: "SYNCED",
+  };
+}
+
+export async function findMirroredExtraction(clientSyncId: string, pool: PgExecutor | null = getPgPool()): Promise<ExtractionLog | null> {
+  if (!pool) return null;
+  const result = await pool.query(
+    `SELECT e.*, z.id AS zone_id, z.code AS zone_code FROM extraction_logs e
+     JOIN mine_zones z ON z.id = e.zone_id WHERE e.client_sync_id = $1`,
+    [clientSyncId]
+  );
+  return result.rows[0] ? mapExtraction(result.rows[0]) : null;
 }
 
 export async function persistFinancialEntryPg(
@@ -336,11 +385,11 @@ export async function persistFinancialEntryPg(
     | "bankRef"
     | "clientSyncId"
   >,
-  operatorEmail: string
+  operatorEmail: string,
+  pool: PgExecutor | null = getPgPool()
 ): Promise<void> {
-  const pool = getPgPool();
   if (!pool) return;
-  const operatorId = await lookupUserId(operatorEmail);
+  const operatorId = await lookupUserId(operatorEmail, pool);
   await pool.query(
     `INSERT INTO financial_ledger (
       client_sync_id, entry_type, counterparty, currency, amount, locked_usd_to_afn, amount_afn_equiv,
@@ -364,8 +413,7 @@ export async function persistFinancialEntryPg(
   );
 }
 
-export async function maxTicketSequence(): Promise<number> {
-  const pool = getPgPool();
+export async function maxTicketSequence(pool: PgExecutor | null = getPgPool()): Promise<number> {
   if (!pool) return 0;
   const res = await pool.query(
     `SELECT COALESCE(MAX(CAST(split_part(ticket_number, '-', 3) AS INTEGER)), 0) AS n
@@ -373,6 +421,28 @@ export async function maxTicketSequence(): Promise<number> {
      WHERE ticket_number ~ '^KNT-[0-9]{4}-[0-9]+$'`
   );
   return Number(res.rows[0]?.n || 0);
+}
+
+export async function persistAttendancePg(record: AttendanceRecord, email: string, pool: PgExecutor | null = getPgPool()): Promise<void> {
+  if (!pool) return;
+  const operatorId = await lookupUserId(email, pool);
+  await pool.query(
+    `INSERT INTO attendance_records (client_sync_id, employee_code, full_name, shift_code, method, check_in_at, status, recorded_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (client_sync_id) DO NOTHING`,
+    [record.clientSyncId, record.employeeCode, record.fullName, record.shiftCode, record.method, record.checkInAt, record.status, operatorId]
+  );
+}
+
+export async function persistHseIncidentPg(incident: HseIncident, email: string, pool: PgExecutor | null = getPgPool()): Promise<void> {
+  if (!pool) return;
+  const operatorId = await lookupUserId(email, pool);
+  const result = await pool.query(
+    `INSERT INTO hse_incidents (client_sync_id, zone_id, incident_type, severity, description, ppe_compliant, reported_by, reported_at)
+     SELECT $1,z.id,$3,$4::hse_severity,$5,$6,$7,$8 FROM mine_zones z WHERE z.code = $2
+     ON CONFLICT (client_sync_id) DO UPDATE SET client_sync_id = EXCLUDED.client_sync_id RETURNING id`,
+    [incident.clientSyncId, incident.zoneCode, incident.incidentType, incident.severity, incident.description, incident.ppeCompliant, operatorId, incident.reportedAt]
+  );
+  if (!result.rows[0]) throw new Error("Unknown mine zone.");
 }
 
 export async function fetchMirroredLedgers(): Promise<{
@@ -408,24 +478,6 @@ export async function fetchMirroredLedgers(): Promise<{
   ]);
   return {
     tickets: tickets.rows.map((row) => mapTicket(row)),
-    extractions: extractions.rows.map((row) => ({
-      id: String(row.client_sync_id),
-      clientSyncId: String(row.client_sync_id),
-      zoneId: String(row.zone_id),
-      zoneCode: String(row.zone_code),
-      shiftCode: row.shift_code as ExtractionLog["shiftCode"],
-      logDate: String(row.log_date).slice(0, 10),
-      method: row.method as ExtractionLog["method"],
-      rawTonnageMt: num(row.raw_tonnage_mt),
-      crewLeadName: String(row.crew_lead_name),
-      equipmentCode: "",
-      fuelUsedL: num(row.fuel_used_l),
-      engineHoursDelta: num(row.engine_hours_delta),
-      moisturePct: num(row.moisture_pct),
-      notes: row.notes ? String(row.notes) : undefined,
-      offlineCreatedAt: new Date(String(row.offline_created_at)).toISOString(),
-      syncedAt: row.synced_at ? new Date(String(row.synced_at)).toISOString() : undefined,
-      syncState: "SYNCED" as const,
-    })),
+    extractions: extractions.rows.map(mapExtraction),
   };
 }

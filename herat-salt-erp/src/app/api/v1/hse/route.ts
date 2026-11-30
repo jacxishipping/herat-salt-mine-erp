@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     const actor = requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const incident = addHseIncidentServer(body.incident, actor);
+    const incident = await addHseIncidentServer(body.incident, actor);
     return NextResponse.json({ incident }, { status: 201 });
   } catch (err) {
     return jsonError(err, "HSE incident failed");

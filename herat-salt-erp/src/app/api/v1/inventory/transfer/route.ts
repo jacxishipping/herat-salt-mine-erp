@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     const actor = requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const transfer = addInventoryTransferServer(body.transfer, actor);
+    const transfer = await addInventoryTransferServer(body.transfer, actor);
     return NextResponse.json({ transfer }, { status: 201 });
   } catch (err) {
     return jsonError(err, "Transfer failed");

@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import type { Pool } from "pg";
 import { StoreActor } from "@/lib/actor";
-import { getPgPool } from "@/lib/db";
+import { getPgPool, withPgTransaction, type PgExecutor } from "@/lib/db";
 import { erpStore, persistErpStore } from "@/lib/server-store";
 import {
   ConsumableItem,
@@ -82,66 +82,75 @@ async function createSale(pool: Pool, userId: string | null, body: Record<string
   const qty = positive(body.quantityMt, "Quantity");
   const price = positive(body.unitPriceAfn, "Price");
   const payment = String(body.payment || "CREDIT");
+  if (!["CASH", "CREDIT", "BANK_TRANSFER", "HAWALA"].includes(payment)) {
+    throw new Error("Payment method is not recognized.");
+  }
   const paidNow = payment === "CASH" || payment === "BANK_TRANSFER" || payment === "HAWALA";
   const debitAccount = payment === "CASH" ? "1000" : payment === "BANK_TRANSFER" ? "1010" : payment === "HAWALA" ? "1020" : "1200";
   const hawalaRef = payment === "HAWALA" ? text(body.hawalaRef) : "";
   const linkedTicket = String(body.ticketNumber || "").trim();
   const customer = erpStore.customers.find((item) => item.companyName === customerName);
   if (!customer) throw new Error("Add the buyer before recording a sale.");
-  const dbCustomer = await pool.query("SELECT id FROM customers WHERE code = $1", [customer.code]);
-  if (!dbCustomer.rows[0]) throw new Error("That buyer is not in the database.");
   const total = Math.round(qty * price);
-  const fx = await exchange(pool);
   const invoiceNumber = nextCode("INV", erpStore.invoices.map((item) => item.invoiceNumber));
   let ticketId: string | null = null;
-  if (linkedTicket) {
-    const ticket = await pool.query("SELECT id FROM weighbridge_tickets WHERE ticket_number = $1", [linkedTicket]);
-    if (!ticket.rows[0]) throw new Error("That kanta ticket was not found.");
-    ticketId = String(ticket.rows[0].id);
-  }
-  await pool.query(
-    `INSERT INTO invoices (
-       invoice_number, customer_id, ticket_id, currency, exchange_rate_id, locked_usd_to_afn,
-       unit_price, quantity_mt, subtotal_amount, paid_afn, status, issued_by
-     ) VALUES ($1,$2,$3,'AFN',$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [
-      invoiceNumber,
-      dbCustomer.rows[0].id,
-      ticketId,
-      fx.id,
-      fx.rate,
-      price,
-      qty,
-      total,
-      paidNow ? total : 0,
-      paidNow ? "PAID" : "ISSUED",
-      userId,
-    ]
-  );
-  await postJournal(pool, userId, debitAccount, "4000", total, `Spot sale ${invoiceNumber} — ${customerName}`);
-  if (paidNow) {
-    await ledger(pool, userId, {
-      entryType: "RECEIVABLE_PAYMENT",
-      counterparty: customerName,
-      amount: total,
-      method: payment === "BANK_TRANSFER" ? "BANK_TRANSFER" : payment === "HAWALA" ? "HAWALA" : "CASH",
-      reference: hawalaRef || invoiceNumber,
-    });
-  } else {
-    await pool.query("UPDATE customers SET outstanding_afn = outstanding_afn + $2 WHERE code = $1", [customer.code, total]);
-    customer.outstandingAfn += total;
-  }
   const contract = erpStore.contracts.find(
     (item) => item.customerName === customerName && item.saltGrade === grade && item.status === "ACTIVE"
   );
-  if (contract) {
-    await pool.query(
-      `UPDATE tonnage_contracts SET delivered_mt = delivered_mt + $3
-       WHERE customer_name = $1 AND salt_grade = $2 AND status = 'ACTIVE'`,
-      [customerName, grade, qty]
+  const { fx, journal, paymentEntry } = await withPgTransaction(pool, async (client) => {
+    let paymentEntry: FinancialEntry | undefined;
+    const dbCustomer = await client.query("SELECT id FROM customers WHERE code = $1 FOR UPDATE", [customer.code]);
+    if (!dbCustomer.rows[0]) throw new Error("That buyer is not in the database.");
+    const fx = await exchange(client);
+    if (linkedTicket) {
+      const ticket = await client.query("SELECT id FROM weighbridge_tickets WHERE ticket_number = $1", [linkedTicket]);
+      if (!ticket.rows[0]) throw new Error("That kanta ticket was not found.");
+      ticketId = String(ticket.rows[0].id);
+    }
+    await client.query(
+      `INSERT INTO invoices (
+         invoice_number, customer_id, ticket_id, currency, exchange_rate_id, locked_usd_to_afn,
+         unit_price, quantity_mt, subtotal_amount, paid_afn, status, issued_by
+       ) VALUES ($1,$2,$3,'AFN',$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        invoiceNumber,
+        dbCustomer.rows[0].id,
+        ticketId,
+        fx.id,
+        fx.rate,
+        price,
+        qty,
+        total,
+        paidNow ? total : 0,
+        paidNow ? "PAID" : "ISSUED",
+        userId,
+      ]
     );
-    contract.deliveredMt = Math.round((contract.deliveredMt + qty) * 1000) / 1000;
-  }
+    if (paidNow) {
+      paymentEntry = await ledger(client, userId, {
+        entryType: "RECEIVABLE_PAYMENT",
+        counterparty: customerName,
+        amount: total,
+        method: payment === "BANK_TRANSFER" ? "BANK_TRANSFER" : payment === "HAWALA" ? "HAWALA" : "CASH",
+        reference: hawalaRef || invoiceNumber,
+      });
+    } else {
+      await client.query("UPDATE customers SET outstanding_afn = outstanding_afn + $2 WHERE code = $1", [customer.code, total]);
+    }
+    if (contract) {
+      await client.query(
+        `UPDATE tonnage_contracts SET delivered_mt = delivered_mt + $2
+         WHERE contract_code = $1`,
+        [contract.contractCode, qty]
+      );
+    }
+    const journal = await postJournal(client, userId, debitAccount, "4000", total, `Spot sale ${invoiceNumber} — ${customerName}`);
+    return { fx, journal, paymentEntry };
+  });
+  if (!paidNow) customer.outstandingAfn += total;
+  if (contract) contract.deliveredMt = Math.round((contract.deliveredMt + qty) * 1000) / 1000;
+  applyJournal(journal);
+  if (paymentEntry) erpStore.financialLedger.unshift(paymentEntry);
   erpStore.invoices.unshift({
     id: `inv-${invoiceNumber}`,
     invoiceNumber,
@@ -290,13 +299,20 @@ async function advanceExport(pool: Pool, userId: string | null, body: Record<str
   const code = text(body.shipmentCode);
   const ship = erpStore.exportShipments.find((item) => item.shipmentCode === code);
   if (!ship || ship.status === "DELIVERED") throw new Error("That shipment cannot move further.");
-  const next = ship.status === "AT_MINE" ? "IN_TRANSIT" : ship.status === "IN_TRANSIT" ? "BORDER_CLEARED" : "DELIVERED";
-  await pool.query("UPDATE export_shipments SET status = $2, updated_at = NOW() WHERE shipment_code = $1", [code, next]);
+  const { next, journal } = await withPgTransaction(pool, async (client) => {
+    const result = await client.query("SELECT status, freight_afn FROM export_shipments WHERE shipment_code = $1 FOR UPDATE", [code]);
+    const row = result.rows[0];
+    if (!row || row.status === "DELIVERED") throw new Error("That shipment cannot move further.");
+    const next: ExportShipment["status"] = row.status === "AT_MINE" ? "IN_TRANSIT" : row.status === "IN_TRANSIT" ? "BORDER_CLEARED" : "DELIVERED";
+    await client.query("UPDATE export_shipments SET status = $2, updated_at = NOW() WHERE shipment_code = $1", [code, next]);
+    const journal = next === "BORDER_CLEARED" && Number(row.freight_afn) > 0
+      ? await postJournal(client, userId, "5200", "1020", Number(row.freight_afn), `Export customs and freight cleared — ${code} (${ship.customsDeclNo})`)
+      : undefined;
+    return { next, journal };
+  });
   ship.status = next;
   ship.updatedAt = new Date().toISOString();
-  if (next === "BORDER_CLEARED" && ship.freightAfn > 0) {
-    await postJournal(pool, userId, "5200", "1020", ship.freightAfn, `Export customs and freight cleared — ${code} (${ship.customsDeclNo})`);
-  }
+  if (journal) applyJournal(journal);
   persistErpStore(false);
   return `${code} is now ${next}.`;
 }
@@ -326,15 +342,22 @@ async function adjustConsumable(pool: Pool, userId: string | null, body: Record<
   if (!item) throw new Error("That store item was not found.");
   const restock = body.direction === "restock";
   const delta = item.unit.toLowerCase() === "liters" ? 500 : item.unit.toLowerCase() === "bags" ? 1000 : 10;
-  item.stockQty = restock ? Math.round((item.stockQty + delta) * 10) / 10 : Math.max(0, Math.round((item.stockQty - delta) * 10) / 10);
-  await pool.query("UPDATE consumable_items SET stock_qty = $2, updated_at = NOW() WHERE sku_code = $1", [sku, item.stockQty]);
-  if (restock) {
+  const { stockQty, journal } = await withPgTransaction(pool, async (client) => {
+    const result = await client.query("SELECT stock_qty FROM consumable_items WHERE sku_code = $1 FOR UPDATE", [sku]);
+    if (!result.rows[0]) throw new Error("That store item was not found.");
+    const current = Number(result.rows[0].stock_qty);
+    if (!restock && current < delta) throw new Error("Insufficient stock for this issue.");
+    const stockQty = Math.round((current + (restock ? delta : -delta)) * 10) / 10;
+    await client.query("UPDATE consumable_items SET stock_qty = $2, updated_at = NOW() WHERE sku_code = $1", [sku, stockQty]);
     const cost = Math.round(delta * item.unitCostAfn);
-    if (cost > 0) {
-      const expense = item.category === "PACKAGING_BAGS" || item.category === "POTASSIUM_IODATE" ? "5100" : "5000";
-      await postJournal(pool, userId, expense, "1000", cost, `Store restock +${delta} ${item.unit} ${item.itemName}`);
-    }
-  }
+    const expense = item.category === "PACKAGING_BAGS" || item.category === "POTASSIUM_IODATE" ? "5100" : "5000";
+    const journal = restock && cost > 0
+      ? await postJournal(client, userId, expense, "1000", cost, `Store restock +${delta} ${item.unit} ${item.itemName}`)
+      : undefined;
+    return { stockQty, journal };
+  });
+  item.stockQty = stockQty;
+  if (journal) applyJournal(journal);
   persistErpStore(false);
   return restock ? `Restocked ${item.itemName}.` : `Issued ${item.itemName}.`;
 }
@@ -348,14 +371,19 @@ async function recordExpense(pool: Pool, userId: string | null, body: Record<str
   const receipt = String(body.receiptRef || "-").trim() || "-";
   const code = nextCode("EXP-OP", erpStore.mineExpenses.map((item) => item.expenseCode));
   const debit = category === "ROAD_TOLL_CUSTOMS" ? "5200" : category === "OFFICE_UTILITIES" || category === "OTHER_OPEX" ? "5100" : "5000";
-  await pool.query(
-    `INSERT INTO mine_expenses (expense_code, category, description, payee, amount_afn, payment_account_code, receipt_ref, recorded_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [code, category, description, payee, amount, account, receipt, userId]
-  );
-  await postJournal(pool, userId, debit, account, amount, `Mine expense ${code} (${category}): ${description}`);
-  const method = account === "1000" ? "CASH" : account === "1010" ? "BANK_TRANSFER" : "HAWALA";
-  await ledger(pool, userId, { entryType: "MINE_EXPENSE", counterparty: payee, amount, method, reference: `${code} / ${receipt}` });
+  const { journal, paymentEntry } = await withPgTransaction(pool, async (client) => {
+    await client.query(
+      `INSERT INTO mine_expenses (expense_code, category, description, payee, amount_afn, payment_account_code, receipt_ref, recorded_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [code, category, description, payee, amount, account, receipt, userId]
+    );
+    const journal = await postJournal(client, userId, debit, account, amount, `Mine expense ${code} (${category}): ${description}`);
+    const method = account === "1000" ? "CASH" : account === "1010" ? "BANK_TRANSFER" : "HAWALA";
+    const paymentEntry = await ledger(client, userId, { entryType: "MINE_EXPENSE", counterparty: payee, amount, method, reference: `${code} / ${receipt}` });
+    return { journal, paymentEntry };
+  });
+  applyJournal(journal);
+  erpStore.financialLedger.unshift(paymentEntry);
   const expense: MineExpense = {
     expenseCode: code,
     category,
@@ -377,35 +405,64 @@ async function addBill(pool: Pool, userId: string | null, body: Record<string, u
   const amount = positive(body.amountAfn, "Amount");
   const dueDate = String(body.dueDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
   const code = nextCode("AP", erpStore.supplierBills.map((item) => item.billNumber));
-  await pool.query(
-    `INSERT INTO supplier_bills (bill_number, supplier_name, category, amount_afn, due_date, status)
-     VALUES ($1,$2,$3,$4,$5,'UNPAID')`,
-    [code, supplierName, category, amount, dueDate]
-  );
   const debit = category === "PACKAGING_BAGS" || category === "POTASSIUM_IODATE" ? "5100" : "5000";
-  await postJournal(pool, userId, debit, "2000", amount, `Supplier bill ${code} — ${supplierName}`);
+  const journal = await withPgTransaction(pool, async (client) => {
+    await client.query(
+      `INSERT INTO supplier_bills (bill_number, supplier_name, category, amount_afn, due_date, status)
+       VALUES ($1,$2,$3,$4,$5,'UNPAID')`,
+      [code, supplierName, category, amount, dueDate]
+    );
+    return postJournal(client, userId, debit, "2000", amount, `Supplier bill ${code} — ${supplierName}`);
+  });
   const bill: SupplierBill = { billNumber: code, supplierName, category, amountAfn: amount, dueDate, status: "UNPAID", paymentRef: "" };
   erpStore.supplierBills.unshift(bill);
+  applyJournal(journal);
   persistErpStore(false);
   return `Recorded unpaid bill ${code}.`;
 }
 
 async function payBill(pool: Pool, userId: string | null, body: Record<string, unknown>) {
   const code = text(body.billNumber);
-  const bill = erpStore.supplierBills.find((item) => item.billNumber === code);
-  if (!bill || bill.status === "PAID") throw new Error("That bill is already paid.");
   const paymentRef = text(body.paymentRef);
-  await pool.query("UPDATE supplier_bills SET status = 'PAID', payment_ref = $2 WHERE bill_number = $1", [code, paymentRef]);
-  await postJournal(pool, userId, "2000", "1020", bill.amountAfn, `Paid supplier bill ${code} via hawala ${paymentRef}`);
-  await ledger(pool, userId, {
-    entryType: "SUPPLIER_BILL",
-    counterparty: bill.supplierName,
-    amount: bill.amountAfn,
-    method: "HAWALA",
-    reference: paymentRef,
+  const { journal, paymentEntry, paidBill } = await withPgTransaction(pool, async (client) => {
+    const updated = await client.query(
+      `UPDATE supplier_bills
+       SET status = 'PAID', payment_ref = $2
+       WHERE bill_number = $1 AND status = 'UNPAID'
+       RETURNING supplier_name, category, amount_afn, due_date`,
+      [code, paymentRef]
+    );
+    if (!updated.rows[0]) throw new Error("That bill is missing or already paid.");
+    const paidBill = {
+      supplier_name: String(updated.rows[0].supplier_name),
+      category: String(updated.rows[0].category),
+      amount_afn: Number(updated.rows[0].amount_afn),
+      due_date: new Date(updated.rows[0].due_date).toISOString().slice(0, 10),
+    };
+    const journal = await postJournal(client, userId, "2000", "1020", paidBill.amount_afn, `Paid supplier bill ${code} via hawala ${paymentRef}`);
+    const paymentEntry = await ledger(client, userId, {
+      entryType: "SUPPLIER_BILL",
+      counterparty: paidBill.supplier_name,
+      amount: paidBill.amount_afn,
+      method: "HAWALA",
+      reference: paymentRef,
+    });
+    return { journal, paymentEntry, paidBill };
   });
+  const bill = erpStore.supplierBills.find((item) => item.billNumber === code) || {
+    billNumber: code,
+    supplierName: paidBill.supplier_name,
+    category: paidBill.category,
+    amountAfn: paidBill.amount_afn,
+    dueDate: paidBill.due_date,
+    status: "UNPAID" as const,
+    paymentRef: "",
+  };
+  if (!erpStore.supplierBills.includes(bill)) erpStore.supplierBills.unshift(bill);
   bill.status = "PAID";
   bill.paymentRef = paymentRef;
+  applyJournal(journal);
+  erpStore.financialLedger.unshift(paymentEntry);
   persistErpStore(false);
   return `Paid ${code}.`;
 }
@@ -418,7 +475,8 @@ async function postJournalAction(pool: Pool, userId: string | null, body: Record
   const amount = positive(body.amountAfn, "Amount");
   const memo = text(body.memo);
   const code = nextCode("JE", erpStore.journals.map((item) => item.entryNumber));
-  await postJournal(pool, userId, debit, credit, amount, memo, code);
+  const journal = await withPgTransaction(pool, (client) => postJournal(client, userId, debit, credit, amount, memo, code));
+  applyJournal(journal);
   persistErpStore(false);
   return `Posted journal ${code}.`;
 }
@@ -461,15 +519,26 @@ async function payGov(pool: Pool, userId: string | null, body: Record<string, un
   if (!row) throw new Error("That obligation was not found.");
   const amount = positive(body.amountAfn, "Amount");
   const account = accountCode(body.paymentAccountCode, "1000");
-  const paid = Math.round(row.paidOrSpentAfn + amount);
-  const status = paid >= row.budgetOrDueAfn ? "COMPLETED" : "IN_PROGRESS";
-  await pool.query(
-    "UPDATE government_obligations SET paid_or_spent_afn = $2, status = $3, updated_at = NOW() WHERE obligation_code = $1",
-    [code, paid, status]
-  );
-  await postJournal(pool, userId, "5200", account, amount, `Government obligation ${code}: ${row.title}`);
+  const { paid, status, journal } = await withPgTransaction(pool, async (client) => {
+    const result = await client.query(
+      `UPDATE government_obligations
+       SET paid_or_spent_afn = paid_or_spent_afn + $2,
+           status = CASE WHEN paid_or_spent_afn + $2 >= budget_or_due_afn THEN 'COMPLETED' ELSE 'IN_PROGRESS' END,
+           updated_at = NOW()
+       WHERE obligation_code = $1 RETURNING paid_or_spent_afn, status`,
+      [code, amount]
+    );
+    if (!result.rows[0]) throw new Error("That obligation was not found.");
+    const journal = await postJournal(client, userId, "5200", account, amount, `Government obligation ${code}: ${row.title}`);
+    return {
+      paid: Number(result.rows[0].paid_or_spent_afn),
+      status: result.rows[0].status as GovernmentObligation["status"],
+      journal,
+    };
+  });
   row.paidOrSpentAfn = paid;
   row.status = status;
+  applyJournal(journal);
   persistErpStore(false);
   return `${code} paid amount is now ${paid.toLocaleString("en-US")} AFN.`;
 }
@@ -514,16 +583,22 @@ async function laborAdvance(pool: Pool, userId: string | null, body: Record<stri
   const employee = erpStore.payrollRecords.find((item) => item.employeeCode === code);
   if (!employee) throw new Error("That worker was not found.");
   const amount = 2000;
-  employee.advancesDeductionAfn += amount;
+  const { deduction, journal } = await withPgTransaction(pool, async (client) => {
+    const result = await client.query(
+      `UPDATE employees SET advances_deduction_afn = advances_deduction_afn + $2
+       WHERE employee_code = $1 AND salary_status = 'UNPAID' RETURNING advances_deduction_afn`,
+      [code, amount]
+    );
+    if (!result.rows[0]) throw new Error("That worker is missing or the salary is already paid.");
+    const journal = await postJournal(client, userId, "5000", "1000", amount, `Labor salary advance (2,000 AFN) to ${employee.fullName} (${code})`);
+    return { deduction: Number(result.rows[0].advances_deduction_afn), journal };
+  });
+  employee.advancesDeductionAfn = deduction;
   employee.netPayableAfn = Math.max(
     0,
     Math.round(employee.daysWorked * employee.dailyWageAfn + employee.tonBonusAfn + employee.overtimeAfn - employee.advancesDeductionAfn)
   );
-  await pool.query(
-    "UPDATE employees SET advances_deduction_afn = advances_deduction_afn + $2 WHERE employee_code = $1",
-    [code, amount]
-  );
-  await postJournal(pool, userId, "5000", "1000", amount, `Labor salary advance (2,000 AFN) to ${employee.fullName} (${code})`);
+  applyJournal(journal);
   persistErpStore(false);
   return `Issued 2,000 AFN advance to ${employee.fullName}.`;
 }
@@ -532,22 +607,10 @@ async function paySalary(pool: Pool, userId: string | null, body: Record<string,
   const code = text(body.employeeCode);
   const employee = erpStore.payrollRecords.find((item) => item.employeeCode === code);
   if (!employee || employee.salaryStatus === "PAID") throw new Error("That salary is already paid.");
-  const net = employee.netPayableAfn;
   const today = new Date().toISOString().slice(0, 10);
-  await pool.query(
-    "UPDATE employees SET salary_status = 'PAID', last_paid_date = $2 WHERE employee_code = $1",
-    [code, today]
-  );
-  if (net > 0) {
-    await postJournal(pool, userId, "5000", "1000", net, `Monthly salary paid to ${employee.fullName} (${code}, ${employee.daysWorked} days)`);
-    await ledger(pool, userId, {
-      entryType: "PAYROLL_SALARY",
-      counterparty: employee.fullName,
-      amount: net,
-      method: "CASH",
-      reference: `SAL-${code}`,
-    });
-  }
+  const { total: net, journal, paymentEntry } = await payWorkers(pool, userId, [code], today);
+  if (journal) applyJournal(journal);
+  if (paymentEntry) erpStore.financialLedger.unshift(paymentEntry);
   employee.salaryStatus = "PAID";
   employee.netPayableAfn = 0;
   persistErpStore(false);
@@ -557,29 +620,46 @@ async function paySalary(pool: Pool, userId: string | null, body: Record<string,
 async function payAll(pool: Pool, userId: string | null) {
   const unpaid = erpStore.payrollRecords.filter((item) => item.salaryStatus !== "PAID");
   if (unpaid.length === 0) return "All worker salaries are already paid.";
-  const total = Math.round(unpaid.reduce((sum, item) => sum + item.netPayableAfn, 0));
   const today = new Date().toISOString().slice(0, 10);
   const codes = unpaid.map((item) => item.employeeCode);
-  await pool.query(
-    "UPDATE employees SET salary_status = 'PAID', last_paid_date = $2 WHERE employee_code = ANY($1::text[])",
-    [codes, today]
-  );
-  if (total > 0) {
-    await postJournal(pool, userId, "5000", "1000", total, `Bulk monthly payroll run (${unpaid.length} mine workers)`);
-    await ledger(pool, userId, {
-      entryType: "PAYROLL_SALARY",
-      counterparty: `Mine workforce (${unpaid.length} workers)`,
-      amount: total,
-      method: "CASH",
-      reference: `PAYROLL-${today.slice(0, 7)}`,
-    });
-  }
+  const { total, paidCodes, journal, paymentEntry } = await payWorkers(pool, userId, codes, today);
+  if (journal) applyJournal(journal);
+  if (paymentEntry) erpStore.financialLedger.unshift(paymentEntry);
   for (const employee of unpaid) {
+    if (!paidCodes.includes(employee.employeeCode)) continue;
     employee.salaryStatus = "PAID";
     employee.netPayableAfn = 0;
   }
   persistErpStore(false);
-  return `Paid ${unpaid.length} salaries (${total.toLocaleString("en-US")} AFN).`;
+  return `Paid ${paidCodes.length} salaries (${total.toLocaleString("en-US")} AFN).`;
+}
+
+async function payWorkers(pool: Pool, userId: string | null, codes: string[], today: string) {
+  return withPgTransaction(pool, async (client) => {
+    const result = await client.query(
+      `UPDATE employees SET salary_status = 'PAID', last_paid_date = $2
+       WHERE employee_code = ANY($1::text[]) AND salary_status = 'UNPAID'
+       RETURNING employee_code, full_name, days_worked, daily_wage_afn, ton_bonus_afn, advances_deduction_afn`,
+      [codes, today]
+    );
+    if (!result.rows.length) throw new Error("Those salaries are missing or already paid.");
+    const paidCodes = result.rows.map((row) => String(row.employee_code));
+    const total = Math.round(result.rows.reduce((sum, row) => {
+      const overtime = erpStore.payrollRecords.find((item) => item.employeeCode === row.employee_code)?.overtimeAfn || 0;
+      return sum + Math.max(0, Number(row.days_worked) * Number(row.daily_wage_afn) + Number(row.ton_bonus_afn) + overtime - Number(row.advances_deduction_afn));
+    }, 0));
+    const counterparty = codes.length === 1 ? String(result.rows[0].full_name) : `Mine workforce (${paidCodes.length} workers)`;
+    const journal = total > 0
+      ? await postJournal(client, userId, "5000", "1000", total, `Salary paid to ${counterparty} (${paidCodes.join(", ")})`)
+      : undefined;
+    const paymentEntry = total > 0
+      ? await ledger(client, userId, {
+        entryType: "PAYROLL_SALARY", counterparty, amount: total, method: "CASH",
+        reference: codes.length === 1 ? `SAL-${codes[0]}` : `PAYROLL-${today.slice(0, 7)}`,
+      })
+      : undefined;
+    return { total, paidCodes, journal, paymentEntry };
+  });
 }
 
 async function ensureChart(pool: Pool) {
@@ -603,14 +683,14 @@ async function ensureChart(pool: Pool) {
 }
 
 async function postJournal(
-  pool: Pool,
+  pool: PgExecutor,
   userId: string | null,
   debit: string,
   credit: string,
   amount: number,
   memo: string,
   entryNumber = nextCode("JE", erpStore.journals.map((item) => item.entryNumber))
-) {
+): Promise<JournalRecord> {
   const inserted = await pool.query(
     `INSERT INTO journal_entries (entry_number, memo, posted_by) VALUES ($1,$2,$3) RETURNING id, entry_date`,
     [entryNumber, memo, userId]
@@ -632,16 +712,20 @@ async function postJournal(
     creditAccountCode: credit,
     amountAfn: amount,
   };
+  return entry;
+}
+
+function applyJournal(entry: JournalRecord) {
   erpStore.journals.unshift(entry);
-  bumpAccount(debit, amount, 0);
-  bumpAccount(credit, 0, amount);
+  bumpAccount(entry.debitAccountCode, entry.amountAfn, 0);
+  bumpAccount(entry.creditAccountCode, 0, entry.amountAfn);
 }
 
 async function ledger(
-  pool: Pool,
+  pool: PgExecutor,
   userId: string | null,
   input: { entryType: FinancialEntry["entryType"]; counterparty: string; amount: number; method: FinancialEntry["method"]; reference: string }
-) {
+): Promise<FinancialEntry> {
   const fx = erpStore.usdToAfn || 71.5;
   const id = randomUUID();
   await pool.query(
@@ -661,7 +745,7 @@ async function ledger(
       userId,
     ]
   );
-  erpStore.financialLedger.unshift({
+  const entry: FinancialEntry = {
     id: `fin-${id.slice(0, 8)}`,
     clientSyncId: id,
     entryType: input.entryType,
@@ -675,10 +759,11 @@ async function ledger(
     bankRef: input.method === "BANK_TRANSFER" ? input.reference : undefined,
     recordedBy: "ERP",
     recordedAt: new Date().toISOString(),
-  });
+  };
+  return entry;
 }
 
-async function exchange(pool: Pool) {
+async function exchange(pool: PgExecutor) {
   const existing = await pool.query("SELECT id, usd_to_afn FROM exchange_rates ORDER BY rate_date DESC LIMIT 1");
   if (existing.rows[0]) return { id: existing.rows[0].id as string, rate: Number(existing.rows[0].usd_to_afn) };
   const created = await pool.query(
@@ -688,7 +773,7 @@ async function exchange(pool: Pool) {
   return { id: created.rows[0].id as string, rate: Number(created.rows[0].usd_to_afn) };
 }
 
-async function actorUserId(pool: Pool, actor: StoreActor) {
+async function actorUserId(pool: PgExecutor, actor: StoreActor) {
   if (/^[0-9a-f-]{36}$/i.test(actor.id)) {
     const hit = await pool.query("SELECT id FROM users WHERE id = $1", [actor.id]);
     if (hit.rows[0]) return String(hit.rows[0].id);

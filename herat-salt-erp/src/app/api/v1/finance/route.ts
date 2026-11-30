@@ -39,7 +39,7 @@ export async function PATCH(request: Request) {
     const actor = requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const royalty = updateRoyaltyStatusServer(body.royaltyId, body.status, actor);
+    const royalty = await updateRoyaltyStatusServer(body.royaltyId, body.status, actor);
     return NextResponse.json({ royalty });
   } catch (err) {
     return jsonError(err, "Royalty update failed");

@@ -154,7 +154,6 @@ export function FinanceSalesModule({
                 className="field w-full"
               >
                 <option value="RECEIVABLE_PAYMENT">Buyer Payment (AR)</option>
-                <option value="SUPPLIER_BILL">Supplier Bill (AP)</option>
                 <option value="ROYALTY_PAYMENT">MoMP Royalty Payment</option>
               </select>
             </label>
@@ -515,12 +514,12 @@ export function FinanceSalesModule({
                   <span className={inv.status === "PAID" ? "text-emerald-400" : "text-amber-400"}>
                     ● {inv.status}
                   </span>
-                  {remaining > 0 && perms.canManageFinance && onRecordInvoicePayment && (
+                  {remaining > 0 && inv.status !== "VOIDED" && perms.canManageFinance && onRecordInvoicePayment && (
                     <button
                       onClick={() => onRecordInvoicePayment(inv.id, remaining)}
                       className="btn btn-primary py-1 px-2 text-[11px]"
                     >
-                      Settle Balance
+                      Settle Balance (Cash)
                     </button>
                   )}
                 </div>

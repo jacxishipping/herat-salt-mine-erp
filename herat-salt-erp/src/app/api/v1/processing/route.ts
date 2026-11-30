@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const actor = requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const batch = addProcessingBatchServer(body.batch, actor);
+    const batch = await addProcessingBatchServer(body.batch, actor);
     return NextResponse.json({ batch }, { status: 201 });
   } catch (err) {
     return jsonError(err, "Processing batch failed");

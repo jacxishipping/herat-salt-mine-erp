@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   BarChart3,
   BookOpen,
@@ -104,21 +104,44 @@ type ActiveTab =
   | "audit";
 
 export function ErpShell() {
+  const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  return hydrated ? <ErpClientShell /> : null;
+}
+
+function subscribeToHydration() {
+  return () => {};
+}
+
+function ErpClientShell() {
+  const [savedSession] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem("herat-erp-session");
+      if (!raw) return null;
+      const saved = JSON.parse(raw) as { token: string; role: UserRole; fullName: string };
+      return saved.token && saved.role in ROLE_PERMISSIONS ? saved : null;
+    } catch {
+      return null;
+    }
+  });
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [lang, setLang] = useState<LangCode>("en");
+  const [lang, setLang] = useState<LangCode>(() => {
+    const saved = localStorage.getItem("herat-erp-language");
+    return saved === "fa" || saved === "ps" ? saved : "en";
+  });
   const [currency, setCurrency] = useState<CurrencyCode>("AFN");
-  const [role, setRole] = useState<UserRole | null>(null);
-  const [jwtToken, setJwtToken] = useState<string | null>(null);
-  const [operatorLabel, setOperatorLabel] = useState<string | null>(null);
-  const [showLogin, setShowLogin] = useState(false);
-  const [sessionReady, setSessionReady] = useState(false);
+  const [role, setRole] = useState<UserRole | null>(savedSession?.role ?? null);
+  const [jwtToken, setJwtToken] = useState<string | null>(savedSession?.token ?? null);
+  const [operatorLabel, setOperatorLabel] = useState<string | null>(savedSession?.fullName ?? null);
+  const [showLogin, setShowLogin] = useState(!savedSession);
+  const sessionReady = true;
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [isOfflineSimulated, setIsOfflineSimulated] = useState(false);
-  const [isBrowserOnline, setIsBrowserOnline] = useState(true);
+  const [isBrowserOnline, setIsBrowserOnline] = useState(() => navigator.onLine);
   const [isSyncing, setIsSyncing] = useState(false);
+  const syncInFlight = useRef(false);
 
   const [usdToAfn, setUsdToAfn] = useState(71.5);
   const [zones, setZones] = useState<MineZone[]>([]);
@@ -187,13 +210,6 @@ export function ErpShell() {
     document.documentElement.dir = t.dir;
     document.documentElement.lang = lang;
   }, [lang, t.dir]);
-
-  useEffect(() => {
-    const savedLanguage = localStorage.getItem("herat-erp-language");
-    if (savedLanguage === "en" || savedLanguage === "fa" || savedLanguage === "ps") {
-      setLang(savedLanguage);
-    }
-  }, []);
 
   const changeLanguage = useCallback((next: LangCode) => {
     setLang(next);
@@ -265,61 +281,34 @@ export function ErpShell() {
   }, [jwtToken]);
 
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem("herat-erp-session");
-      if (!raw) {
-        setShowLogin(true);
-        return;
-      }
-      const saved = JSON.parse(raw) as {
-        token: string;
-        role: UserRole;
-        fullName: string;
-      };
-      if (!saved.token || !saved.role) {
-        setShowLogin(true);
-        return;
-      }
-      setJwtToken(saved.token);
-      setRole(saved.role);
-      setOperatorLabel(saved.fullName);
-    } catch {
-      setShowLogin(true);
-    } finally {
-      setSessionReady(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    setIsBrowserOnline(
-      typeof navigator !== "undefined" ? navigator.onLine : true
-    );
     const onOnline = () => setIsBrowserOnline(true);
     const onOffline = () => setIsBrowserOnline(false);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
-    loadErpState();
+    const initialLoad = setTimeout(loadErpState, 0);
     return () => {
+      clearTimeout(initialLoad);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
   }, [loadErpState]);
 
   const handleSyncQueue = useCallback(async () => {
-    if (!effectiveOnline) return;
-    const pending = await getPendingQueue();
-    const total =
-      pending.tickets.length +
-      pending.extractions.length +
-      pending.attendance.length +
-      pending.hse.length;
-    if (total === 0) {
-      setPendingCount(0);
-      return;
-    }
-
-    setIsSyncing(true);
+    if (!effectiveOnline || !jwtToken || syncInFlight.current) return;
+    syncInFlight.current = true;
     try {
+      const pending = await getPendingQueue();
+      const total =
+        pending.tickets.length +
+        pending.extractions.length +
+        pending.attendance.length +
+        pending.hse.length;
+      if (total === 0) {
+        setPendingCount(0);
+        return;
+      }
+
+      setIsSyncing(true);
       const res = await fetch("/api/v1/sync/batch", {
         method: "POST",
         headers: authHeaders(),
@@ -331,27 +320,42 @@ export function ErpShell() {
           hse: pending.hse,
         }),
       });
-      if (res.ok) {
-        const result = await res.json();
-        await clearSyncedQueue(
-          result.syncedTicketSyncIds,
-          result.syncedExtractionSyncIds,
-          result.syncedAttendanceSyncIds,
-          result.syncedHseSyncIds
-        );
-        await loadErpState();
-        showToast(`Reconciled ${total} offline record(s) from IndexedDB`);
-      }
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Offline synchronization failed.");
+      await clearSyncedQueue(
+        result.syncedTicketSyncIds,
+        result.syncedExtractionSyncIds,
+        result.syncedAttendanceSyncIds,
+        result.syncedHseSyncIds
+      );
+      await loadErpState();
+      const synced = result.syncedTicketSyncIds.length + result.syncedExtractionSyncIds.length + result.syncedAttendanceSyncIds.length + result.syncedHseSyncIds.length;
+      showToast(`Reconciled ${synced} offline record(s)${result.skipped.length ? "; some records need a different role" : ""}`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Offline synchronization failed. Records remain queued.");
     } finally {
+      syncInFlight.current = false;
       setIsSyncing(false);
     }
-  }, [effectiveOnline, role, authHeaders, loadErpState, showToast]);
+  }, [effectiveOnline, jwtToken, role, authHeaders, loadErpState, showToast]);
 
   useEffect(() => {
     if (effectiveOnline && pendingCount > 0) {
-      handleSyncQueue();
+      const initial = setTimeout(handleSyncQueue, 0);
+      const retry = setInterval(handleSyncQueue, 30_000);
+      return () => {
+        clearTimeout(initial);
+        clearInterval(retry);
+      };
     }
   }, [effectiveOnline, pendingCount, handleSyncQueue]);
+
+  const loadSettings = useCallback(async () => {
+    const res = await fetch("/api/v1/settings", { headers: authHeaders(), cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to load settings");
+    return data;
+  }, [authHeaders]);
 
   async function handleCreateTicket(
     input: Omit<
@@ -1057,12 +1061,7 @@ export function ErpShell() {
               role={role}
               lang={lang}
               onLanguageChange={changeLanguage}
-              loadSettings={async () => {
-                const res = await fetch("/api/v1/settings", { headers: authHeaders(), cache: "no-store" });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error || "Failed to load settings");
-                return data;
-              }}
+              loadSettings={loadSettings}
               saveSettings={async (body) => {
                 const res = await fetch("/api/v1/settings", {
                   method: "POST",
