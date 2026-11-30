@@ -4,12 +4,12 @@
 
 INSERT INTO users (full_name, email, phone, tazkira_no, role, password_hash, preferred_lang)
 VALUES
-  ('Haji Abdul Rahim (MD)', 'owner@heratsalt.af', '+93799000101', '1380-0101-10001', 'MINE_OWNER', 'scrypt:demo-hash', 'fa'),
-  ('Eng. Ahmadullah Noori', 'ops@heratsalt.af', '+93799000102', '1391-0512-33104', 'SITE_OPS_MANAGER', 'scrypt:demo-hash', 'fa'),
-  ('Fardin Ahmadi', 'kanta@heratsalt.af', '+93799000103', '1399-1104-60122', 'WEIGHBRIDGE_CLERK', 'scrypt:demo-hash', 'fa'),
-  ('Eng. Jawid Sadat', 'warehouse@heratsalt.af', '+93799000104', '1394-0309-44102', 'WAREHOUSE_OFFICER', 'scrypt:demo-hash', 'fa'),
-  ('Mirwais Sultani', 'finance@heratsalt.af', '+93799000105', '1392-0718-88210', 'FINANCE_OFFICER', 'scrypt:demo-hash', 'en'),
-  ('Dr. Zabiullah Rahimi', 'hse@heratsalt.af', '+93799000106', '1393-0422-71903', 'HSE_COMPLIANCE_OFFICER', 'scrypt:demo-hash', 'ps')
+  ('Haji Abdul Rahim (MD)', 'owner@heratsalt.af', '+93799000101', '1380-0101-10001', 'MINE_OWNER', 'scrypt:c36b7970d65c5dc641e4649e2d58b789:2dbdf04b7c71df147548f7eabbde404c928a284f5cc114459aabf5e8f0b4c2998d145d81c6add8a93578c43c1bc7e9f52071f16fa770b2dbfa58fdc37f458df5', 'fa'),
+  ('Eng. Ahmadullah Noori', 'ops@heratsalt.af', '+93799000102', '1391-0512-33104', 'SITE_OPS_MANAGER', 'scrypt:c36b7970d65c5dc641e4649e2d58b789:2dbdf04b7c71df147548f7eabbde404c928a284f5cc114459aabf5e8f0b4c2998d145d81c6add8a93578c43c1bc7e9f52071f16fa770b2dbfa58fdc37f458df5', 'fa'),
+  ('Fardin Ahmadi', 'kanta@heratsalt.af', '+93799000103', '1399-1104-60122', 'WEIGHBRIDGE_CLERK', 'scrypt:c36b7970d65c5dc641e4649e2d58b789:2dbdf04b7c71df147548f7eabbde404c928a284f5cc114459aabf5e8f0b4c2998d145d81c6add8a93578c43c1bc7e9f52071f16fa770b2dbfa58fdc37f458df5', 'fa'),
+  ('Eng. Jawid Sadat', 'warehouse@heratsalt.af', '+93799000104', '1394-0309-44102', 'WAREHOUSE_OFFICER', 'scrypt:c36b7970d65c5dc641e4649e2d58b789:2dbdf04b7c71df147548f7eabbde404c928a284f5cc114459aabf5e8f0b4c2998d145d81c6add8a93578c43c1bc7e9f52071f16fa770b2dbfa58fdc37f458df5', 'fa'),
+  ('Mirwais Sultani', 'finance@heratsalt.af', '+93799000105', '1392-0718-88210', 'FINANCE_OFFICER', 'scrypt:c36b7970d65c5dc641e4649e2d58b789:2dbdf04b7c71df147548f7eabbde404c928a284f5cc114459aabf5e8f0b4c2998d145d81c6add8a93578c43c1bc7e9f52071f16fa770b2dbfa58fdc37f458df5', 'en'),
+  ('Dr. Zabiullah Rahimi', 'hse@heratsalt.af', '+93799000106', '1393-0422-71903', 'HSE_COMPLIANCE_OFFICER', 'scrypt:c36b7970d65c5dc641e4649e2d58b789:2dbdf04b7c71df147548f7eabbde404c928a284f5cc114459aabf5e8f0b4c2998d145d81c6add8a93578c43c1bc7e9f52071f16fa770b2dbfa58fdc37f458df5', 'ps')
 ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO exchange_rates (rate_date, usd_to_afn, source)

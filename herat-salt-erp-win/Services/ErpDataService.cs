@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,14 +15,27 @@ using Microsoft.Data.Sqlite;
 namespace HeratSaltErp.Services;
 
 /// <summary>
-/// ACID-compliant local SQLite persistence (%LocalAppData%\HeratSaltErp\herat_salt_erp.db),
-/// Windows DPAPI JWT vault, SHA-256 QR seal generator, and cloud batch sync client.
+/// Local SQLite cache (%LocalAppData%\HeratSaltErp\herat_salt_erp.db), PostgreSQL ledger,
+/// Windows DPAPI JWT vault, SHA-256 QR seal generator, and API batch sync client.
 /// </summary>
 public sealed class ErpDataService
 {
     private readonly string _dbPath;
     private readonly string _tokenVaultPath;
+    private readonly PostgresLedger _postgres = new();
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(8) };
+
+    public string? SignedInEmail { get; set; }
+    public UserRole? SignedInRole { get; set; }
+    public bool PostgresConnected => _postgres.IsConnected;
+    public string PostgresStatus => _postgres.Status;
+
+    public PostgresAuthResult AuthenticatePostgres(string email, string password) =>
+        _postgres.Authenticate(email, password);
+
+    public int NextTicketNumber(IEnumerable<string> existingNumbers) =>
+        _postgres.NextTicketSequence(existingNumbers);
+
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = false };
 
     public ErpDataService()
@@ -92,19 +106,11 @@ public sealed class ErpDataService
                 var loaded = JsonSerializer.Deserialize<ErpLocalSnapshot>(raw);
                 if (loaded is not null && loaded.Zones.Count > 0)
                 {
-                    if (loaded.SupplierBills.Count == 0) loaded.SupplierBills = BuildSeedSnapshot().SupplierBills;
                     if (loaded.Operators.Count == 0) loaded.Operators = BuildSeedSnapshot().Operators;
                     if (loaded.ChartOfAccounts.Count == 0)
-                    {
-                        var fresh = BuildSeedSnapshot();
-                        loaded.ChartOfAccounts = fresh.ChartOfAccounts;
-                        loaded.JournalEntries = fresh.JournalEntries;
-                    }
-                    if (loaded.QcLabTests.Count == 0) loaded.QcLabTests = BuildSeedSnapshot().QcLabTests;
-                    if (loaded.ExportShipments.Count == 0) loaded.ExportShipments = BuildSeedSnapshot().ExportShipments;
-                    if (loaded.ConsumableItems.Count == 0) loaded.ConsumableItems = BuildSeedSnapshot().ConsumableItems;
-                    if (loaded.MineExpenses.Count == 0) loaded.MineExpenses = BuildSeedSnapshot().MineExpenses;
-                    if (loaded.GovernmentObligations.Count == 0) loaded.GovernmentObligations = BuildSeedSnapshot().GovernmentObligations;
+                        loaded.ChartOfAccounts = BuildSeedSnapshot().ChartOfAccounts;
+                    DropDemo(loaded);
+                    _postgres.MergeInto(loaded);
                     return loaded;
                 }
             }
@@ -112,11 +118,57 @@ public sealed class ErpDataService
         catch { /* fall through to seed */ }
 
         var seed = BuildSeedSnapshot();
+        DropDemo(seed);
         Save(seed);
+        _postgres.MergeInto(seed);
         return seed;
     }
 
+    private static void DropDemo(ErpLocalSnapshot snapshot)
+    {
+        var hadDemo =
+            snapshot.WeighbridgeTickets.Any(t => t.TicketNumber.StartsWith("KNT-", StringComparison.OrdinalIgnoreCase)) ||
+            snapshot.Customers.Any(c => c.Code == "CUS-EXP-001") ||
+            snapshot.FleetAssets.Any(a => a.AssetCode == "EXC-CAT336-02") ||
+            snapshot.PayrollRecords.Any(e => e.EmployeeCode == "EMP-GHR-011");
+        if (!hadDemo) return;
+        snapshot.WeighbridgeTickets.RemoveAll(t => t.TicketNumber.StartsWith("KNT-", StringComparison.OrdinalIgnoreCase));
+        snapshot.Customers.RemoveAll(c => !c.Code.StartsWith("CUS-W-", StringComparison.OrdinalIgnoreCase));
+        snapshot.Invoices.RemoveAll(i =>
+            i.TicketNumber.StartsWith("KNT-", StringComparison.OrdinalIgnoreCase) ||
+            i.InvoiceNumber.StartsWith("INV-2026-", StringComparison.OrdinalIgnoreCase));
+        snapshot.PayrollRecords.RemoveAll(e => !e.EmployeeCode.StartsWith("EMP-W-", StringComparison.OrdinalIgnoreCase));
+        snapshot.MineExpenses.RemoveAll(e => !e.ExpenseCode.StartsWith("WX", StringComparison.OrdinalIgnoreCase));
+        snapshot.FinancialLedger.RemoveAll(e =>
+            e.ClientSyncId is "a1000000-0000-4000-8000-000000000011" or "a1000000-0000-4000-8000-000000000012");
+        snapshot.AuditLogs.RemoveAll(a => a.RecordRef.StartsWith("KNT-", StringComparison.OrdinalIgnoreCase));
+        snapshot.ExtractionLogs.Clear();
+        snapshot.FleetAssets.Clear();
+        snapshot.WarehouseStocks.Clear();
+        snapshot.InventoryTransfers.Clear();
+        snapshot.ProcessingBatches.Clear();
+        snapshot.Contracts.Clear();
+        snapshot.SupplierBills.Clear();
+        snapshot.MompRoyalties.Clear();
+        snapshot.AttendanceRecords.Clear();
+        snapshot.PpeIssuances.Clear();
+        snapshot.HseIncidents.Clear();
+        snapshot.JournalEntries.Clear();
+        snapshot.QcLabTests.Clear();
+        snapshot.ExportShipments.Clear();
+        snapshot.ConsumableItems.Clear();
+        snapshot.GovernmentObligations.Clear();
+    }
+
     public void Save(ErpLocalSnapshot snapshot)
+    {
+        PostgresLedger.EnsureIds(snapshot);
+        WriteSqlite(snapshot);
+        if (_postgres.Push(snapshot, SignedInEmail, SignedInRole))
+            WriteSqlite(snapshot);
+    }
+
+    private void WriteSqlite(ErpLocalSnapshot snapshot)
     {
         using var conn = OpenConnection();
         using var tx = conn.BeginTransaction();
@@ -154,9 +206,7 @@ public sealed class ErpDataService
 
     public static string GenerateSha256QrSeal(string ticketNo, string plate, double netKg, DateTime weighOutAt)
     {
-        var raw = $"{ticketNo}|{plate}|{netKg}|{weighOutAt:O}|HERAT-MOMP-SALT";
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
-        return Convert.ToHexString(hash)[..24];
+        return PostgresLedger.Seal(ticketNo, plate, netKg, weighOutAt);
     }
 
     public void SealJwtTokenDpapi(string jwt)
@@ -166,31 +216,88 @@ public sealed class ErpDataService
         File.WriteAllBytes(_tokenVaultPath, protectedBytes);
     }
 
-    public async Task<int> SyncPendingRecordsAsync(ErpLocalSnapshot snapshot, string apiBaseUrl)
+    public string? ReadJwtTokenDpapi()
+    {
+        if (!File.Exists(_tokenVaultPath)) return null;
+        try
+        {
+            var protectedBytes = File.ReadAllBytes(_tokenVaultPath);
+            var bytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
+            var token = Encoding.UTF8.GetString(bytes);
+            return token.Count(c => c == '.') == 2 ? token : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void ClearJwtToken()
+    {
+        if (File.Exists(_tokenVaultPath)) File.Delete(_tokenVaultPath);
+    }
+
+    public async Task<OperatorSession?> LoginAsync(string apiBaseUrl, string email, string password)
+    {
+        var response = await _http.PostAsJsonAsync(
+            $"{apiBaseUrl.TrimEnd('/')}/api/v1/auth/login",
+            new { email, password }
+        );
+        if (!response.IsSuccessStatusCode) return null;
+        var payload = await response.Content.ReadFromJsonAsync<LoginResponse>();
+        if (payload?.Token is null || payload.User is null) return null;
+        if (!Enum.TryParse<UserRole>(payload.User.Role, out var role)) return null;
+        return new OperatorSession(payload.Token, payload.User.FullName, role);
+    }
+
+    public async Task<(int Count, string? Error)> SyncPendingRecordsAsync(ErpLocalSnapshot snapshot, string apiBaseUrl)
     {
         var pendingTickets = snapshot.WeighbridgeTickets.Where(t => t.SyncState == "PENDING_SYNC").ToList();
         var pendingExt = snapshot.ExtractionLogs.Where(e => e.SyncState == "PENDING_SYNC").ToList();
         var pendingAtt = snapshot.AttendanceRecords.Where(a => a.SyncState == "PENDING_SYNC").ToList();
         var pendingHse = snapshot.HseIncidents.Where(h => h.SyncState == "PENDING_SYNC").ToList();
         int total = pendingTickets.Count + pendingExt.Count + pendingAtt.Count + pendingHse.Count;
-        if (total == 0) return 0;
+        if (total == 0) return (0, null);
 
+        var token = ReadJwtTokenDpapi();
+        if (string.IsNullOrWhiteSpace(token))
+            return (0, "Sign in against the API before syncing. Records stay queued.");
+
+        HttpResponseMessage response;
         try
         {
-            await _http.PostAsJsonAsync($"{apiBaseUrl.TrimEnd('/')}/api/v1/sync/batch", new
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"{apiBaseUrl.TrimEnd('/')}/api/v1/sync/batch"
+            );
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Content = JsonContent.Create(new
             {
                 tickets = pendingTickets,
                 extractions = pendingExt,
                 attendance = pendingAtt,
                 hse = pendingHse
             });
+            response = await _http.SendAsync(request);
         }
-        catch { /* standalone desktop mode */ }
+        catch
+        {
+            return (0, "API unreachable. Records stay queued.");
+        }
 
-        foreach (var t in pendingTickets) t.SyncState = "SYNCED";
-        foreach (var e in pendingExt) e.SyncState = "SYNCED";
-        foreach (var a in pendingAtt) a.SyncState = "SYNCED";
-        foreach (var h in pendingHse) h.SyncState = "SYNCED";
+        if (!response.IsSuccessStatusCode)
+            return (0, $"Sync rejected ({(int)response.StatusCode}). Records stay queued.");
+
+        var result = await response.Content.ReadFromJsonAsync<SyncBatchResponse>() ?? new SyncBatchResponse();
+        var ticketIds = result.SyncedTicketSyncIds.ToHashSet();
+        var extractionIds = result.SyncedExtractionSyncIds.ToHashSet();
+        var attendanceIds = result.SyncedAttendanceSyncIds.ToHashSet();
+        var hseIds = result.SyncedHseSyncIds.ToHashSet();
+        foreach (var t in pendingTickets.Where(t => ticketIds.Contains(t.ClientSyncId))) t.SyncState = "SYNCED";
+        foreach (var e in pendingExt.Where(e => extractionIds.Contains(e.ClientSyncId))) e.SyncState = "SYNCED";
+        foreach (var a in pendingAtt.Where(a => attendanceIds.Contains(a.ClientSyncId))) a.SyncState = "SYNCED";
+        foreach (var h in pendingHse.Where(h => hseIds.Contains(h.ClientSyncId))) h.SyncState = "SYNCED";
+        total = ticketIds.Count + extractionIds.Count + attendanceIds.Count + hseIds.Count;
 
         var audit = new AuditLogEntry
         {
@@ -204,7 +311,27 @@ public sealed class ErpDataService
         snapshot.AuditLogs.Insert(0, audit);
         AppendAuditRowSqlite(audit);
         Save(snapshot);
-        return total;
+        return (total, null);
+    }
+
+    private sealed class LoginResponse
+    {
+        public string? Token { get; set; }
+        public LoginUser? User { get; set; }
+    }
+
+    private sealed class LoginUser
+    {
+        public string FullName { get; set; } = "";
+        public string Role { get; set; } = "";
+    }
+
+    private sealed class SyncBatchResponse
+    {
+        public List<string> SyncedTicketSyncIds { get; set; } = new();
+        public List<string> SyncedExtractionSyncIds { get; set; } = new();
+        public List<string> SyncedAttendanceSyncIds { get; set; } = new();
+        public List<string> SyncedHseSyncIds { get; set; } = new();
     }
 
     public string ExportAuditCsv(ErpLocalSnapshot snapshot)
@@ -412,3 +539,5 @@ public sealed class ErpDataService
         }
     };
 }
+
+public sealed record OperatorSession(string Token, string FullName, UserRole Role);

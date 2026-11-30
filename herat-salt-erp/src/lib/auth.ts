@@ -1,4 +1,7 @@
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import { ROLE_PERMISSIONS } from "@/lib/rbac";
 import { UserRole } from "@/types/erp";
 
 export interface JwtPayload {
@@ -10,10 +13,42 @@ export interface JwtPayload {
   exp: number;
 }
 
-const DEFAULT_SECRET = "herat-salt-erp-dev-secret-change-in-prod";
+const BLOCKED_SECRETS = new Set([
+  "herat-salt-erp-dev-secret-change-in-prod",
+  "replace-with-64-char-random-secret",
+  "change_me_strong_password",
+]);
 
-function getSecret(): string {
-  return process.env.JWT_SECRET || DEFAULT_SECRET;
+function isUsableSecret(value: string | undefined): value is string {
+  const trimmed = value?.trim() ?? "";
+  return trimmed.length >= 32 && !BLOCKED_SECRETS.has(trimmed);
+}
+
+function loadOrCreateDevSecret(): string {
+  const file = path.join(process.cwd(), "data", "dev-jwt-secret");
+  try {
+    const existing = fs.readFileSync(file, "utf8").trim();
+    if (isUsableSecret(existing)) return existing;
+  } catch {
+    // First local boot creates a secret that is not committed.
+  }
+  const created = crypto.randomBytes(32).toString("hex");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, created, { mode: 0o600 });
+  return created;
+}
+
+export function getSecret(): string {
+  const fromEnv = process.env.JWT_SECRET?.trim();
+  if (isUsableSecret(fromEnv)) return fromEnv;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("JWT_SECRET must be a unique value of at least 32 characters.");
+  }
+  const globalForSecret = globalThis as unknown as { heratDevJwtSecret?: string };
+  if (!globalForSecret.heratDevJwtSecret) {
+    globalForSecret.heratDevJwtSecret = loadOrCreateDevSecret();
+  }
+  return globalForSecret.heratDevJwtSecret;
 }
 
 function base64UrlEncode(input: string | Buffer): string {
@@ -33,6 +68,9 @@ export function signJwt(
   payload: Omit<JwtPayload, "iat" | "exp">,
   ttlSeconds = 60 * 60 * 12
 ): string {
+  if (!ROLE_PERMISSIONS[payload.role]) {
+    throw new Error("Refusing to sign a token for an unknown role.");
+  }
   const now = Math.floor(Date.now() / 1000);
   const fullPayload: JwtPayload = {
     ...payload,
@@ -42,10 +80,7 @@ export function signJwt(
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const body = base64UrlEncode(JSON.stringify(fullPayload));
   const signature = base64UrlEncode(
-    crypto
-      .createHmac("sha256", getSecret())
-      .update(`${header}.${body}`)
-      .digest()
+    crypto.createHmac("sha256", getSecret()).update(`${header}.${body}`).digest()
   );
   return `${header}.${body}.${signature}`;
 }
@@ -56,10 +91,7 @@ export function verifyJwt(token: string): JwtPayload {
   const [header, body, sig] = parts;
 
   const expectedSig = base64UrlEncode(
-    crypto
-      .createHmac("sha256", getSecret())
-      .update(`${header}.${body}`)
-      .digest()
+    crypto.createHmac("sha256", getSecret()).update(`${header}.${body}`).digest()
   );
 
   const a = Buffer.from(sig);
@@ -72,6 +104,9 @@ export function verifyJwt(token: string): JwtPayload {
   const now = Math.floor(Date.now() / 1000);
   if (parsed.exp < now) {
     throw new Error("JWT expired");
+  }
+  if (!parsed.sub || !parsed.email || !ROLE_PERMISSIONS[parsed.role]) {
+    throw new Error("JWT claims are incomplete");
   }
   return parsed;
 }

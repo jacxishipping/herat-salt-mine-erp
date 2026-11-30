@@ -246,6 +246,7 @@ CREATE TABLE financial_ledger (
   id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   invoice_id          UUID REFERENCES invoices(id),
   entry_type          VARCHAR(20) NOT NULL, -- RECEIVABLE_PAYMENT, SUPPLIER_BILL, ROYALTY_ACCRUAL, PAYROLL
+  counterparty        VARCHAR(160),
   currency            currency_code NOT NULL,
   amount              NUMERIC(14, 2) NOT NULL CHECK (amount > 0),
   locked_usd_to_afn   NUMERIC(12, 4) NOT NULL,
@@ -485,5 +486,6 @@ CREATE TABLE government_obligations (
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-
+-- Columns and tables added so the web app and the Windows app share one ledger.
+\ir align.sql
 

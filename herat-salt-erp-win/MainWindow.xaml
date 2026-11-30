@@ -136,8 +136,9 @@
                         <TextBlock Text="FX" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
                         <TextBox Text="{Binding UsdToAfn, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SaaSTextBoxStyle}" Width="58" Margin="0,0,8,0" ToolTip="USD to AFN Exchange Rate" />
 
-                        <ComboBox ItemsSource="{Binding AllRoles}" SelectedItem="{Binding ActiveRole}"
-                                  Style="{StaticResource SaaSComboBoxStyle}" Width="165" Margin="0,0,8,0" ToolTip="Active RBAC Role" />
+                        <TextBlock Text="{Binding OperatorRoleLabel}" FontSize="11" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Width="165" Margin="0,0,8,0"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
 
                         <!-- Segmented Currency Pill -->
                         <Border Background="{DynamicResource BgElevatedBrush}" CornerRadius="8" Padding="2" Margin="0,0,8,0"
@@ -1837,6 +1838,8 @@
                     </Grid>
                     <TextBlock Text="Operator Email (owner / ops / kanta / warehouse / finance / hse @heratsalt.af)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap" />
                     <TextBox Text="{Binding LoginEmail, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SaaSTextBoxStyle}" Margin="0,0,0,14" />
+                    <TextBlock Text="Password" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                    <PasswordBox x:Name="LoginPasswordBox" PasswordChanged="LoginPasswordBox_PasswordChanged" Margin="0,0,0,14" />
                     <Button Tag="&#xE72E;" Content="Sign In &amp; Seal DPAPI Token" Command="{Binding SignInOperatorCommand}" Style="{StaticResource PrimaryButtonStyle}" />
                 </StackPanel>
             </Border>

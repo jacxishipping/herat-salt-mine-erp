@@ -1,29 +1,30 @@
 import { NextResponse } from "next/server";
-import { resolveActorFromRequest } from "@/lib/api-auth";
-import { addInventoryTransferServer, erpStore } from "@/lib/server-store";
-import { UserRole } from "@/types/erp";
+import { assertPermission, jsonError, requireActor } from "@/lib/api-auth";
+import { ROLE_PERMISSIONS } from "@/lib/rbac";
+import { addInventoryTransferServer, ensureStoreHydrated, erpStore } from "@/lib/server-store";
 
-export async function GET() {
-  return NextResponse.json({ inventoryTransfers: erpStore.inventoryTransfers });
+export async function GET(request: Request) {
+  try {
+    const actor = requireActor(request);
+    const perms = ROLE_PERMISSIONS[actor.role];
+    if (!perms.canManageInventory && !perms.canViewFinancials && !perms.canCreateExtractionLog) {
+      assertPermission(actor.role, "canManageInventory");
+    }
+    await ensureStoreHydrated();
+    return NextResponse.json({ inventoryTransfers: erpStore.inventoryTransfers });
+  } catch (err) {
+    return jsonError(err);
+  }
 }
 
 export async function POST(request: Request) {
   try {
+    const actor = requireActor(request);
+    await ensureStoreHydrated();
     const body = await request.json();
-    const actor = resolveActorFromRequest(
-      request,
-      (body.actorRole as UserRole) || "WAREHOUSE_OFFICER",
-      body.actorName || "Warehouse Officer"
-    );
-    const transfer = addInventoryTransferServer(
-      { ...body.transfer, recordedBy: actor.actorName },
-      actor.actorRole
-    );
+    const transfer = addInventoryTransferServer(body.transfer, actor);
     return NextResponse.json({ transfer }, { status: 201 });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Transfer failed" },
-      { status: 403 }
-    );
+    return jsonError(err, "Transfer failed");
   }
 }

@@ -236,7 +236,9 @@ export function HrHseModule({
                   <td className="px-4 py-3">
                     <div className="font-medium">{emp.fullName}</div>
                     <div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      {emp.employeeCode} · {emp.tazkiraNo}
+                      {emp.employeeCode}
+                      {emp.tazkiraNo && emp.tazkiraNo !== emp.employeeCode ? ` · ${emp.tazkiraNo}` : ""}
+                      {emp.salaryStatus === "PAID" ? " · PAID" : ""}
                     </div>
                   </td>
                   <td className="px-4 py-3" style={{ color: "var(--text-secondary)" }}>
@@ -254,7 +256,11 @@ export function HrHseModule({
                   </td>
                   <td className="px-4 py-3 text-end mono font-semibold">
                     {perms.canViewFinancials || perms.canManagePayroll
-                      ? formatCurrency(emp.netPayableAfn, currency, usdToAfn)
+                      ? formatCurrency(
+                          emp.salaryStatus === "PAID" ? 0 : emp.netPayableAfn,
+                          currency,
+                          usdToAfn
+                        )
                       : "RBAC Restricted"}
                   </td>
                 </tr>

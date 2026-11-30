@@ -167,6 +167,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             _activeRole = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(OperatorRoleLabel));
             OnPropertyChanged(nameof(CanViewFinancials));
             OnPropertyChanged(nameof(CannotViewFinancials));
             OnPropertyChanged(nameof(CanApproveVoid));
@@ -178,11 +179,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     // Operator DPAPI Login Modal
-    private bool _isLoginOpen;
+    private bool _isLoginOpen = true;
     public bool IsLoginOpen { get => _isLoginOpen; set { _isLoginOpen = value; OnPropertyChanged(); } }
     private string _loginEmail = "owner@heratsalt.af";
     public string LoginEmail { get => _loginEmail; set { _loginEmail = value; OnPropertyChanged(); } }
-    private string _operatorBadge = "DPAPI Vault: Unlocked";
+    private string _loginPassword = "herat2026";
+    public string LoginPassword { get => _loginPassword; set { _loginPassword = value; OnPropertyChanged(); } }
+    private bool _isAuthenticated;
+    public bool IsAuthenticated
+    {
+        get => _isAuthenticated;
+        private set
+        {
+            _isAuthenticated = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(OperatorRoleLabel));
+            OnPropertyChanged(nameof(CanViewFinancials));
+            OnPropertyChanged(nameof(CannotViewFinancials));
+            OnPropertyChanged(nameof(CanApproveVoid));
+            OnPropertyChanged(nameof(CanViewAuditLogs));
+            OnPropertyChanged(nameof(CannotViewAuditLogs));
+        }
+    }
+    public string OperatorRoleLabel => IsAuthenticated ? ActiveRole.ToString() : "Signed out";
+    private string _operatorBadge = "Not signed in";
     public string OperatorBadge { get => _operatorBadge; set { _operatorBadge = value; OnPropertyChanged(); } }
 
     private bool _isOfflineMode;
@@ -223,10 +243,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     };
 
     // RBAC
-    public bool CanViewFinancials => ActiveRole is UserRole.MINE_OWNER or UserRole.FINANCE_OFFICER;
+    public bool CanViewFinancials => IsAuthenticated && ActiveRole is UserRole.MINE_OWNER or UserRole.FINANCE_OFFICER;
     public bool CannotViewFinancials => !CanViewFinancials;
-    public bool CanApproveVoid => ActiveRole is UserRole.MINE_OWNER or UserRole.SITE_OPS_MANAGER;
-    public bool CanViewAuditLogs => ActiveRole is UserRole.MINE_OWNER or UserRole.SITE_OPS_MANAGER or UserRole.FINANCE_OFFICER;
+    public bool CanApproveVoid => IsAuthenticated && ActiveRole is UserRole.MINE_OWNER or UserRole.SITE_OPS_MANAGER;
+    public bool CanViewAuditLogs => IsAuthenticated && ActiveRole is UserRole.MINE_OWNER or UserRole.SITE_OPS_MANAGER or UserRole.FINANCE_OFFICER;
     public bool CannotViewAuditLogs => !CanViewAuditLogs;
 
     // KPIs
@@ -672,7 +692,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SetCurrencyCommand = new RelayCommand(p => { if (Enum.TryParse<CurrencyCode>(p?.ToString(), out var c)) CurrentCurrency = c; });
         OpenLoginCommand = new RelayCommand(_ => IsLoginOpen = true);
         CloseLoginCommand = new RelayCommand(_ => IsLoginOpen = false);
-        SignInOperatorCommand = new RelayCommand(_ => SignInOperator());
+        SignInOperatorCommand = new RelayCommand(async _ => await SignInOperatorAsync());
         SetTicketFilterCommand = new RelayCommand(p => TicketStatusFilter = p?.ToString() ?? "ALL");
         CaptureScaleCommand = new RelayCommand(_ => CaptureRs232Scale());
         IssueTicketCommand = new RelayCommand(_ => IssueWeighbridgeTicket());
@@ -729,27 +749,97 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SyncQueueCommand = new RelayCommand(async _ => await SyncOfflineQueueAsync());
         ExportCsvCommand = new RelayCommand(_ => ExportCsv());
         RecalculateSaleQuote();
+        if (_dataService.PostgresStatus != "PostgreSQL not configured")
+            ShowToast(_dataService.PostgresStatus);
     }
 
     public string FormatMoney(double amountAfn) =>
         CurrentCurrency == CurrencyCode.USD ? $"${amountAfn / UsdToAfn:N2}" : $"{Math.Round(amountAfn):N0} ؋";
 
-    private void SignInOperator()
+    private static readonly Dictionary<string, UserRole> KnownOperators = new()
+    {
+        ["owner@heratsalt.af"] = UserRole.MINE_OWNER,
+        ["ops@heratsalt.af"] = UserRole.SITE_OPS_MANAGER,
+        ["kanta@heratsalt.af"] = UserRole.WEIGHBRIDGE_CLERK,
+        ["warehouse@heratsalt.af"] = UserRole.WAREHOUSE_OFFICER,
+        ["finance@heratsalt.af"] = UserRole.FINANCE_OFFICER,
+        ["hse@heratsalt.af"] = UserRole.HSE_COMPLIANCE_OFFICER
+    };
+
+    private async Task SignInOperatorAsync()
     {
         var email = LoginEmail.Trim().ToLowerInvariant();
-        ActiveRole = email switch
+        var password = LoginPassword;
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
         {
-            "ops@heratsalt.af" => UserRole.SITE_OPS_MANAGER,
-            "kanta@heratsalt.af" => UserRole.WEIGHBRIDGE_CLERK,
-            "warehouse@heratsalt.af" => UserRole.WAREHOUSE_OFFICER,
-            "finance@heratsalt.af" => UserRole.FINANCE_OFFICER,
-            "hse@heratsalt.af" => UserRole.HSE_COMPLIANCE_OFFICER,
-            _ => UserRole.MINE_OWNER
-        };
-        _dataService.SealJwtTokenDpapi($"jwt.{email}.{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}");
-        OperatorBadge = $"DPAPI Sealed: {email}";
+            ShowToast("Email and password are required.");
+            return;
+        }
+
+        try
+        {
+            var session = await _dataService.LoginAsync(SettingsSyncUrl, email, password);
+            if (session is null)
+            {
+                ShowToast("The server rejected that email or password.");
+                return;
+            }
+            _dataService.SignedInEmail = email;
+            _dataService.SignedInRole = session.Role;
+            _dataService.SealJwtTokenDpapi(session.Token);
+            ActiveRole = session.Role;
+            IsAuthenticated = true;
+            OperatorBadge = session.FullName;
+            IsLoginOpen = false;
+            ShowToast($"Signed in as {session.FullName}");
+            return;
+        }
+        catch
+        {
+            // The mine PC can keep working when the API is unreachable.
+        }
+
+        var postgres = _dataService.AuthenticatePostgres(email, password);
+        if (postgres.Available)
+        {
+            if (!postgres.Accepted)
+            {
+                ShowToast("Invalid operator email or password.");
+                return;
+            }
+            _dataService.ClearJwtToken();
+            _dataService.SignedInEmail = email;
+            _dataService.SignedInRole = postgres.Role;
+            ActiveRole = postgres.Role;
+            IsAuthenticated = true;
+            OperatorBadge = postgres.FullName;
+            IsLoginOpen = false;
+            ShowToast($"Signed in as {postgres.FullName}. The API is unreachable, so sync stays queued.");
+            return;
+        }
+
+        if (password != "herat2026" || !KnownOperators.TryGetValue(email, out var localRole))
+        {
+            ShowToast("Invalid operator email or password.");
+            return;
+        }
+        _dataService.SignedInEmail = email;
+        _dataService.SignedInRole = localRole;
+
+        _dataService.ClearJwtToken();
+        ActiveRole = localRole;
+        IsAuthenticated = true;
+        OperatorBadge = $"Local session: {email}";
         IsLoginOpen = false;
-        ShowToast($"Authenticated & DPAPI-sealed session for {email}");
+        ShowToast("API unreachable. Local session only — sync stays queued until the server accepts this sign-in.");
+    }
+
+    private bool RequireSignIn()
+    {
+        if (IsAuthenticated) return true;
+        IsLoginOpen = true;
+        ShowToast("Sign in before recording mine operations.");
+        return false;
     }
 
     private void ApplyTicketFilter()
@@ -777,8 +867,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void IssueWeighbridgeTicket()
     {
+        if (!RequireSignIn()) return;
         if (TicketGrossKg <= TicketTareKg) { ShowToast("Error: Gross must exceed Tare."); return; }
-        var seq = 1845 + WeighbridgeTickets.Count;
+        var seq = _dataService.NextTicketNumber(WeighbridgeTickets.Select(t => t.TicketNumber));
         var ticketNo = $"KNT-2026-{seq:D6}";
         var now = DateTime.UtcNow;
         var netKg = TicketGrossKg - TicketTareKg;
@@ -801,7 +892,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             HawalaRef = TicketHawalaRef,
             QrPayloadHash = ErpDataService.GenerateSha256QrSeal(ticketNo, TicketPlate, netKg, now),
             SyncState = IsOfflineMode ? "PENDING_SYNC" : "SYNCED",
-            OperatorName = ActiveRole.ToString(),
+            OperatorName = string.IsNullOrWhiteSpace(OperatorBadge) ? ActiveRole.ToString() : OperatorBadge,
             WeighOutAt = now
         };
 
@@ -834,6 +925,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void RequestTicketVoid(WeighbridgeTicket? ticket)
     {
+        if (!RequireSignIn()) return;
         if (ticket is null || ticket.Status != "ACTIVE") return;
         ticket.Status = "VOID_PENDING";
         ticket.VoidReason = "Operator requested void pending supervisor review";
@@ -847,8 +939,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         if (ticket is null) return;
         if (!CanApproveVoid) { ShowToast("SECURITY VIOLATION: Supervisor role required."); return; }
+        if (ticket.Status != "VOID_PENDING") { ShowToast("A void must be requested before it can be approved."); return; }
         ticket.Status = "VOIDED";
-        ticket.VoidApprovedBy = ActiveRole.ToString();
+        ticket.VoidApprovedBy = string.IsNullOrWhiteSpace(OperatorBadge) ? ActiveRole.ToString() : OperatorBadge;
+        ticket.VoidApprovedByEmail = _dataService.SignedInEmail ?? "";
         AddAudit("weighbridge_tickets", ticket.TicketNumber, "VOID_APPROVE", $"Supervisor approved void on {ticket.TicketNumber}");
         ApplyTicketFilter();
         PersistAndRefresh();
@@ -857,6 +951,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void LogExtraction()
     {
+        if (!RequireSignIn()) return;
         if (ExtTons <= 0) return;
         var log = new ExtractionLog
         {
@@ -1027,7 +1122,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task SyncOfflineQueueAsync()
     {
-        int count = await _dataService.SyncPendingRecordsAsync(_snapshot, SettingsSyncUrl);
+        var (count, error) = await _dataService.SyncPendingRecordsAsync(_snapshot, SettingsSyncUrl);
+        if (error is not null)
+        {
+            ShowToast(error);
+            return;
+        }
         if (count > 0)
         {
             ApplyTicketFilter();

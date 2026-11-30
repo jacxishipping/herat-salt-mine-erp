@@ -22,8 +22,11 @@ services:
       - "3000:3000"
     environment:
       DATABASE_URL: postgres://erp_admin:${POSTGRES_PASSWORD:-change_me_strong_password}@postgres:5432/herat_salt_erp
-      JWT_SECRET: ${JWT_SECRET:-replace-with-64-char-random-secret}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random string of at least 32 characters}
       MOMP_ROYALTY_RATE_AFN: 350
+    volumes:
+      - erpdata:/app/data
 
 volumes:
   pgdata:
+  erpdata:

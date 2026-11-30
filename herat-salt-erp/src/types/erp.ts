@@ -87,7 +87,7 @@ export interface WeighbridgeTicket {
   driverName: string;
   driverTazkira: string;
   counterpartyName: string;
-  paymentMethod: "CASH" | "BANK_TRANSFER" | "HAWALA";
+  paymentMethod?: "CASH" | "BANK_TRANSFER" | "HAWALA";
   hawalaRef?: string;
   zoneCode?: string;
   saltGrade: SaltGrade;
@@ -220,6 +220,7 @@ export interface InvoiceRecord {
 
 export interface FinancialEntry {
   id: string;
+  clientSyncId?: string;
   entryType: "RECEIVABLE_PAYMENT" | "SUPPLIER_BILL" | "ROYALTY_PAYMENT";
   counterparty: string;
   currency: CurrencyCode;
@@ -257,6 +258,7 @@ export interface EmployeePayrollRecord {
   overtimeAfn: number;
   advancesDeductionAfn: number;
   netPayableAfn: number;
+  salaryStatus?: "PAID" | "UNPAID";
 }
 
 export interface AttendanceRecord {

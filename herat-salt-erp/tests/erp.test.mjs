@@ -4,29 +4,49 @@ import crypto from "node:crypto";
 
 // Pure-Node verification of core ERP invariants (JWT, QR integrity, FX & Kanta math)
 
-function generateQrHash({ ticketNumber, truckPlate, netWeightKg, weighOutAt }) {
+const DEMO_PASSWORD_HASH =
+  "scrypt:c36b7970d65c5dc641e4649e2d58b789:2dbdf04b7c71df147548f7eabbde404c928a284f5cc114459aabf5e8f0b4c2998d145d81c6add8a93578c43c1bc7e9f52071f16fa770b2dbfa58fdc37f458df5";
+
+function verifyPasswordScrypt(password, stored) {
+  const parts = stored.split(":");
+  if (parts.length !== 3) return false;
+  const [, salt, keyHex] = parts;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const keyBuf = Buffer.from(keyHex, "hex");
+  return derived.length === keyBuf.length && crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function generateQrSeal(secret, { ticketNumber, truckPlate, netWeightKg, weighOutAt }) {
   return crypto
-    .createHash("sha256")
-    .update(`${ticketNumber}|${truckPlate}|${netWeightKg}|${weighOutAt}|HERAT-MOMP-SALT`)
+    .createHmac("sha256", secret)
+    .update(`${ticketNumber}|${truckPlate}|${netWeightKg}|${weighOutAt}`)
     .digest("hex")
-    .slice(0, 24)
     .toUpperCase();
 }
 
-test("Weighbridge QR payload hash is deterministic and tamper-sensitive", () => {
+test("Weighbridge QR seal is an HMAC and changes when the weight changes", () => {
+  const secret = "test-server-secret-test-server-secret";
   const base = {
     ticketNumber: "KNT-2026-001842",
     truckPlate: "HRT-48291",
     netWeightKg: 25000,
     weighOutAt: "2026-11-18T07:45:00Z",
   };
-  const h1 = generateQrHash(base);
-  const h2 = generateQrHash(base);
-  const tampered = generateQrHash({ ...base, netWeightKg: 24500 });
+  const h1 = generateQrSeal(secret, base);
+  const h2 = generateQrSeal(secret, base);
+  const tampered = generateQrSeal(secret, { ...base, netWeightKg: 24500 });
+  const otherKey = generateQrSeal("another-server-secret-another-server", base);
 
   assert.equal(h1, h2);
   assert.notEqual(h1, tampered);
-  assert.equal(h1.length, 24);
+  assert.notEqual(h1, otherKey);
+  assert.equal(h1.length, 64);
+});
+
+test("Demo password hash accepts herat2026 and rejects any other password", () => {
+  assert.equal(verifyPasswordScrypt("herat2026", DEMO_PASSWORD_HASH), true);
+  assert.equal(verifyPasswordScrypt("demo", DEMO_PASSWORD_HASH), false);
+  assert.equal(verifyPasswordScrypt("", DEMO_PASSWORD_HASH), false);
 });
 
 test("Dual-currency AFN/USD conversion preserves locked FX rate", () => {
@@ -47,24 +67,44 @@ test("API integration: Weighbridge RBAC voiding, Processing stock, & Auth JWT", 
     return;
   }
 
+  const openState = await fetch(`${baseUrl}/api/v1/erp/state`);
+  assert.equal(openState.status, 401);
+
+  const wrongPassword = await fetch(`${baseUrl}/api/v1/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "kanta@heratsalt.af", password: "demo" }),
+  });
+  assert.equal(wrongPassword.status, 401);
+
   // 1. Login as Weighbridge Clerk
   const loginRes = await fetch(`${baseUrl}/api/v1/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "kanta@heratsalt.af", password: "demo" }),
+    body: JSON.stringify({ email: "kanta@heratsalt.af", password: "herat2026" }),
   });
   assert.equal(loginRes.status, 200);
   const loginData = await loginRes.json();
   assert.equal(loginData.user.role, "WEIGHBRIDGE_CLERK");
   assert.ok(loginData.token.split(".").length === 3);
+  const clerkAuth = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${loginData.token}`,
+  };
 
-  // 2. Issue a ticket
+  const clerkState = await fetch(`${baseUrl}/api/v1/erp/state`, { headers: clerkAuth });
+  assert.equal(clerkState.status, 200);
+  const clerkLedger = await clerkState.json();
+  assert.equal(clerkLedger.payrollRecords.length, 0);
+  assert.equal(clerkLedger.financialLedger.length, 0);
+
+  // 2. Issue a ticket. A forged owner role in the body must not change the actor.
   const clientSyncId = crypto.randomUUID();
   const createRes = await fetch(`${baseUrl}/api/v1/weighbridge/tickets`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: clerkAuth,
     body: JSON.stringify({
-      actorRole: "WEIGHBRIDGE_CLERK",
+      actorRole: "MINE_OWNER",
       ticket: {
         clientSyncId,
         direction: "OUTBOUND_DISPATCH",
@@ -91,50 +131,71 @@ test("API integration: Weighbridge RBAC voiding, Processing stock, & Auth JWT", 
   assert.equal(createRes.status, 201);
   const { ticket } = await createRes.json();
   assert.equal(ticket.netWeightKg, 23000);
+  assert.equal(ticket.operatorName, "Fardin Ahmadi");
 
   // 3. Idempotent sync: same clientSyncId must not duplicate
   const syncRes = await fetch(`${baseUrl}/api/v1/sync/batch`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: clerkAuth,
     body: JSON.stringify({
-      actorRole: "WEIGHBRIDGE_CLERK",
+      actorRole: "MINE_OWNER",
       tickets: [ticket],
       extractions: [],
     }),
   });
   assert.equal(syncRes.status, 200);
 
-  // 4. Anti-fraud: Clerk cannot APPROVE void
+  // 4. A clerk cannot approve a void, even when the body claims to be the owner.
   const clerkApproveRes = await fetch(
     `${baseUrl}/api/v1/weighbridge/tickets/${ticket.id}/void`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: clerkAuth,
       body: JSON.stringify({
         action: "APPROVE",
         reason: "Self-void attempt",
-        actorName: "Fardin Ahmadi",
-        actorRole: "WEIGHBRIDGE_CLERK",
+        actorName: "Haji Abdul Rahim",
+        actorRole: "MINE_OWNER",
       }),
     }
   );
   assert.equal(clerkApproveRes.status, 403);
 
-  // 5. Mine Owner CAN approve void
+  const clerkRequestRes = await fetch(
+    `${baseUrl}/api/v1/weighbridge/tickets/${ticket.id}/void`,
+    {
+      method: "POST",
+      headers: clerkAuth,
+      body: JSON.stringify({ action: "REQUEST", reason: "Axle fault at the gate" }),
+    }
+  );
+  assert.equal(clerkRequestRes.status, 200);
+
+  // 5. Mine Owner approves only after a request, and only with the owner's own token.
+  const ownerLogin = await fetch(`${baseUrl}/api/v1/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "owner@heratsalt.af", password: "herat2026" }),
+  });
+  assert.equal(ownerLogin.status, 200);
+  const ownerData = await ownerLogin.json();
   const ownerApproveRes = await fetch(
     `${baseUrl}/api/v1/weighbridge/tickets/${ticket.id}/void`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ownerData.token}`,
+      },
       body: JSON.stringify({
         action: "APPROVE",
         reason: "Verified duplicate axle scale read",
-        actorName: "Haji Abdul Rahim",
-        actorRole: "MINE_OWNER",
+        actorRole: "WEIGHBRIDGE_CLERK",
       }),
     }
   );
   assert.equal(ownerApproveRes.status, 200);
   const voidedData = await ownerApproveRes.json();
   assert.equal(voidedData.ticket.status, "VOIDED");
+  assert.equal(voidedData.ticket.voidApprovedBy, "Haji Abdul Rahim (MD)");
 });

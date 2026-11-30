@@ -101,6 +101,10 @@ export function LoginModal({ onSuccess, onClose }: LoginModalProps) {
             />
           </label>
 
+          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            Demo password for every mine account: herat2026
+          </p>
+
           {error && <p className="text-xs text-rose-400">{error}</p>}
 
           <button

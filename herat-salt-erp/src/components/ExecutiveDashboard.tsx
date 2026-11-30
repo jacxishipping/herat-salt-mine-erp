@@ -72,9 +72,8 @@ export function ExecutiveDashboard({
     0
   );
 
-  const processedTodayMt = totalExtractedToday * 0.868;
+  const processedTodayMt = 0;
   const pendingMompRoyaltyAfn = totalExtractedToday * 350;
-  const costPerMtAfn = 1420;
 
   const maxChartVal = Math.max(
     ...weeklySeries.map((d) =>
@@ -131,7 +130,7 @@ export function ExecutiveDashboard({
         <KpiCard
           title={t.kpi.processedToday}
           value={`${formatNumber(processedTodayMt, 1)} ${t.common.mt}`}
-          sub="86.8% Yield (35-42 ppm I2)"
+          sub=""
           icon={<Activity className="h-4 w-4 text-sky-400" />}
         />
         <KpiCard
@@ -148,11 +147,7 @@ export function ExecutiveDashboard({
               : "RBAC Restricted"
           }
           locked={!perms.canViewFinancials}
-          sub={
-            perms.canViewFinancials
-              ? `${t.kpi.costPerTon}: ${formatCurrency(costPerMtAfn, currency, usdToAfn)}`
-              : t.common.noPermission
-          }
+          sub={perms.canViewFinancials ? "" : t.common.noPermission}
           icon={<DollarSign className="h-4 w-4 text-emerald-400" />}
         />
       </div>
@@ -185,7 +180,6 @@ export function ExecutiveDashboard({
               <TrendingUp className="h-3.5 w-3.5 text-indigo-400" />
               Plant Throughput (60m)
             </span>
-            <span className="mono text-xs text-emerald-400">94.2%</span>
           </div>
           <svg viewBox="0 0 360 44" className="w-full h-11">
             <path

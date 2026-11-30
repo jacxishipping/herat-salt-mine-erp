@@ -1,14 +1,29 @@
 import { NextResponse } from "next/server";
-import { erpStore } from "@/lib/server-store";
+import { jsonError, requireActor } from "@/lib/api-auth";
+import { projectStateForRole } from "@/lib/project-state";
+import {
+  ensureStoreHydrated,
+  erpStore,
+  setExchangeRateServer,
+} from "@/lib/server-store";
 
-export async function GET() {
-  return NextResponse.json(erpStore);
+export async function GET(request: Request) {
+  try {
+    const actor = requireActor(request);
+    await ensureStoreHydrated();
+    return NextResponse.json(projectStateForRole(erpStore, actor.role));
+  } catch (err) {
+    return jsonError(err, "Failed to load ERP state");
+  }
 }
 
 export async function PATCH(request: Request) {
-  const body = await request.json();
-  if (typeof body.usdToAfn === "number" && body.usdToAfn > 0) {
-    erpStore.usdToAfn = body.usdToAfn;
+  try {
+    const actor = requireActor(request);
+    const body = await request.json();
+    const usdToAfn = setExchangeRateServer(Number(body.usdToAfn), actor);
+    return NextResponse.json({ usdToAfn });
+  } catch (err) {
+    return jsonError(err, "FX update failed");
   }
-  return NextResponse.json({ usdToAfn: erpStore.usdToAfn });
 }

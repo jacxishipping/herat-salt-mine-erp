@@ -131,7 +131,7 @@ export function printThermalWaybillPdf(
   <div class="row"><span>Tare:</span><span class="mono">${ticket.tareWeightKg.toLocaleString()} kg</span></div>
   <div class="net">NET: ${ticket.netWeightKg.toLocaleString()} kg (${(ticket.netWeightKg / 1000).toFixed(2)} MT)</div>
   <div class="row"><span>FX Lock:</span><span class="mono">1 USD = ${ticket.lockedUsdToAfn} AFN</span></div>
-  <div class="row"><span>Payment:</span><span>${ticket.paymentMethod} ${ticket.hawalaRef || ""}</span></div>
+  <div class="row"><span>Payment:</span><span>${ticket.paymentMethod || "—"} ${ticket.hawalaRef || ""}</span></div>
   <div class="seal">
     MoMP &amp; Herat Customs Verification<br/>
     SHA256: ${ticket.qrPayloadHash}

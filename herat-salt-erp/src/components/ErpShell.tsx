@@ -71,10 +71,11 @@ export function ErpShell() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [lang, setLang] = useState<LangCode>("en");
   const [currency, setCurrency] = useState<CurrencyCode>("AFN");
-  const [role, setRole] = useState<UserRole>("MINE_OWNER");
+  const [role, setRole] = useState<UserRole | null>(null);
   const [jwtToken, setJwtToken] = useState<string | null>(null);
   const [operatorLabel, setOperatorLabel] = useState<string | null>(null);
   const [showLogin, setShowLogin] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -116,6 +117,22 @@ export function ErpShell() {
     return h;
   }, [jwtToken]);
 
+  const persistSession = useCallback(
+    (auth: { token: string; role: UserRole; fullName: string }) => {
+      sessionStorage.setItem("herat-erp-session", JSON.stringify(auth));
+      setJwtToken(auth.token);
+      setRole(auth.role);
+      setOperatorLabel(auth.fullName);
+      setShowLogin(false);
+    },
+    []
+  );
+
+  const signOut = useCallback(() => {
+    sessionStorage.removeItem("herat-erp-session");
+    window.location.reload();
+  }, []);
+
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg((curr) => (curr === msg ? null : curr)), 2400);
@@ -138,9 +155,21 @@ export function ErpShell() {
         pending.attendance.length +
         pending.hse.length
     );
+    if (!jwtToken) return;
 
     try {
-      const res = await fetch("/api/v1/erp/state", { cache: "no-store" });
+      const res = await fetch("/api/v1/erp/state", {
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${jwtToken}` },
+      });
+      if (res.status === 401) {
+        sessionStorage.removeItem("herat-erp-session");
+        setJwtToken(null);
+        setRole(null);
+        setOperatorLabel(null);
+        setShowLogin(true);
+        return;
+      }
       if (!res.ok) throw new Error("Failed to fetch ERP state");
       const data = await res.json();
       setUsdToAfn(data.usdToAfn);
@@ -166,6 +195,32 @@ export function ErpShell() {
       setHseIncidents([...pending.hse, ...(data.hseIncidents || [])]);
     } catch {
       // Offline fallback
+    }
+  }, [jwtToken]);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("herat-erp-session");
+      if (!raw) {
+        setShowLogin(true);
+        return;
+      }
+      const saved = JSON.parse(raw) as {
+        token: string;
+        role: UserRole;
+        fullName: string;
+      };
+      if (!saved.token || !saved.role) {
+        setShowLogin(true);
+        return;
+      }
+      setJwtToken(saved.token);
+      setRole(saved.role);
+      setOperatorLabel(saved.fullName);
+    } catch {
+      setShowLogin(true);
+    } finally {
+      setSessionReady(true);
     }
   }, []);
 
@@ -282,7 +337,7 @@ export function ErpShell() {
       body: JSON.stringify({
         action,
         reason,
-        actorName: operatorLabel || t.roles[role],
+        actorName: operatorLabel || "Operator",
         actorRole: role,
       }),
     });
@@ -334,7 +389,7 @@ export function ErpShell() {
         downtimeDeltaHrs,
         note,
         actorRole: role,
-        actorName: operatorLabel || t.roles[role],
+        actorName: operatorLabel || "Operator",
       }),
     });
     if (res.ok) {
@@ -366,7 +421,7 @@ export function ErpShell() {
       body: JSON.stringify({
         transfer,
         actorRole: role,
-        actorName: operatorLabel || t.roles[role],
+        actorName: operatorLabel || "Operator",
       }),
     });
     if (res.ok) {
@@ -399,7 +454,7 @@ export function ErpShell() {
       body: JSON.stringify({
         royaltyId,
         status,
-        actorName: operatorLabel || t.roles[role],
+        actorName: operatorLabel || "Operator",
         actorRole: role,
       }),
     });
@@ -419,7 +474,7 @@ export function ErpShell() {
       body: JSON.stringify({
         invoiceId,
         paymentAfn,
-        actorName: operatorLabel || t.roles[role],
+        actorName: operatorLabel || "Operator",
         actorRole: role,
       }),
     });
@@ -492,7 +547,7 @@ export function ErpShell() {
       body: JSON.stringify({
         ppe: rec,
         actorRole: role,
-        actorName: operatorLabel || t.roles[role],
+        actorName: operatorLabel || "Operator",
       }),
     });
     if (res.ok) {
@@ -696,21 +751,23 @@ export function ErpShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label={t.topbar.roleLabel}
-              value={role}
-              onChange={(e) => {
-                setRole(e.target.value as UserRole);
-                showToast(`Switched role to ${t.roles[e.target.value as UserRole]}`);
-              }}
-              className="field py-1 px-2.5 text-xs"
-            >
-              {(Object.keys(t.roles) as UserRole[]).map((r) => (
-                <option key={r} value={r}>
-                  {t.roles[r]}
-                </option>
-              ))}
-            </select>
+            <span className="chip text-xs">
+              {role ? t.roles[role] : "Signed out"}
+            </span>
+            {role ? (
+              <button type="button" onClick={signOut} className="btn py-1 px-2.5 text-xs">
+                Sign out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowLogin(true)}
+                className="btn btn-primary py-1 px-2.5 text-xs"
+              >
+                <KeyRound className="h-3 w-3" />
+                Sign in
+              </button>
+            )}
 
             <div
               className="inline-flex p-0.5 rounded-lg gap-0.5"
@@ -779,7 +836,12 @@ export function ErpShell() {
         </header>
 
         <main className="p-6 max-w-[1200px] w-full mx-auto flex-1">
-          {activeTab === "dashboard" && (
+          {!sessionReady ? null : !role ? (
+            <div className="surface p-8 text-sm">
+              Sign in with a mine operator account to open the Ghoryan and Kuhsan ledger.
+            </div>
+          ) : null}
+          {role && activeTab === "dashboard" && (
             <ExecutiveDashboard
               t={t}
               lang={lang}
@@ -792,7 +854,7 @@ export function ErpShell() {
               weeklySeries={weeklySeries}
             />
           )}
-          {activeTab === "weighbridge" && (
+          {role && activeTab === "weighbridge" && (
             <WeighbridgeModule
               t={t}
               lang={lang}
@@ -804,7 +866,7 @@ export function ErpShell() {
               onVoidAction={handleVoidAction}
             />
           )}
-          {activeTab === "extraction" && (
+          {role && activeTab === "extraction" && (
             <ExtractionModule
               t={t}
               lang={lang}
@@ -816,7 +878,7 @@ export function ErpShell() {
               onFleetMaintenance={handleFleetMaintenance}
             />
           )}
-          {activeTab === "processing" && (
+          {role && activeTab === "processing" && (
             <ProcessingInventoryModule
               t={t}
               t2={t2}
@@ -830,7 +892,7 @@ export function ErpShell() {
               onCreateTransfer={handleCreateTransfer}
             />
           )}
-          {activeTab === "finance" && (
+          {role && activeTab === "finance" && (
             <FinanceSalesModule
               t={t}
               t2={t2}
@@ -848,7 +910,7 @@ export function ErpShell() {
               onExportCsv={handleExportWorkbook}
             />
           )}
-          {activeTab === "hr_hse" && (
+          {role && activeTab === "hr_hse" && (
             <HrHseModule
               t={t}
               t2={t2}
@@ -865,7 +927,7 @@ export function ErpShell() {
               onIssuePpe={handleIssuePpe}
             />
           )}
-          {activeTab === "audit" && (
+          {role && activeTab === "audit" && (
             <AuditLogModule t={t} role={role} logs={auditLogs} />
           )}
         </main>
@@ -875,11 +937,8 @@ export function ErpShell() {
         <LoginModal
           onClose={() => setShowLogin(false)}
           onSuccess={(auth) => {
-            setJwtToken(auth.token);
-            setRole(auth.role);
-            setOperatorLabel(auth.fullName);
-            setShowLogin(false);
-            showToast(`Signed in via JWT as ${auth.fullName}`);
+            persistSession(auth);
+            showToast(`Signed in as ${auth.fullName}`);
           }}
         />
       )}

@@ -286,10 +286,10 @@ export function FinanceSalesModule({
       {/* Customer Quota Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {customers.map((c) => {
-          const pct = Math.min(
-            100,
-            Math.round((c.outstandingAfn / c.creditLimitAfn) * 100)
-          );
+          const hasLimit = Number(c.creditLimitAfn) > 0;
+          const pct = hasLimit
+            ? Math.min(100, Math.round((c.outstandingAfn / c.creditLimitAfn) * 100))
+            : 0;
           return (
             <div key={c.id} className="surface surface-lift p-4 space-y-2.5">
               <div className="flex items-center justify-between">
@@ -306,20 +306,22 @@ export function FinanceSalesModule({
                     {formatCurrency(c.outstandingAfn, currency, usdToAfn)}
                   </strong>
                 </span>
-                <span className="mono">{pct}%</span>
+                {hasLimit && <span className="mono">{pct}%</span>}
               </div>
-              <div
-                className="h-1.5 w-full rounded-full overflow-hidden"
-                style={{ background: "var(--bg-elevated)" }}
-              >
+              {hasLimit && (
                 <div
-                  className="h-full rounded-full bg-amber-400"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
+                  className="h-1.5 w-full rounded-full overflow-hidden"
+                  style={{ background: "var(--bg-elevated)" }}
+                >
+                  <div
+                    className="h-full rounded-full bg-amber-400"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              )}
               <p className="text-[11px] mono" style={{ color: "var(--text-muted)" }}>
                 {t2.finance.creditLimit}:{" "}
-                {formatCurrency(c.creditLimitAfn, currency, usdToAfn)}
+                {hasLimit ? formatCurrency(c.creditLimitAfn, currency, usdToAfn) : "—"}
               </p>
             </div>
           );

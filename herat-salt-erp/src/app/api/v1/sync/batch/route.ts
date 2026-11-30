@@ -1,71 +1,73 @@
 import { NextResponse } from "next/server";
-import { resolveActorFromRequest } from "@/lib/api-auth";
+import { jsonError, requireActor } from "@/lib/api-auth";
+import { ROLE_PERMISSIONS } from "@/lib/rbac";
 import {
   addAttendanceServer,
   addExtractionLogServer,
   addHseIncidentServer,
   addWeighbridgeTicketServer,
-  erpStore,
+  ensureStoreHydrated,
 } from "@/lib/server-store";
 import {
   AttendanceRecord,
   ExtractionLog,
   HseIncident,
-  UserRole,
   WeighbridgeTicket,
 } from "@/types/erp";
 
 export async function POST(request: Request) {
   try {
+    const actor = requireActor(request);
+    await ensureStoreHydrated();
     const body = await request.json();
-    const actor = resolveActorFromRequest(
-      request,
-      (body.actorRole as UserRole) || "SITE_OPS_MANAGER"
-    );
+    const perms = ROLE_PERMISSIONS[actor.role];
+    const skipped: string[] = [];
+
     const tickets = (body.tickets as WeighbridgeTicket[]) || [];
     const extractions = (body.extractions as ExtractionLog[]) || [];
     const attendance = (body.attendance as AttendanceRecord[]) || [];
     const hse = (body.hse as HseIncident[]) || [];
+
+    if (tickets.length && !perms.canCreateWeighbridge) skipped.push("tickets");
+    if (extractions.length && !perms.canCreateExtractionLog) skipped.push("extractions");
+    if (
+      attendance.length &&
+      !perms.canLogHse &&
+      !perms.canManagePayroll &&
+      !perms.canCreateExtractionLog
+    ) {
+      skipped.push("attendance");
+    }
+    if (hse.length && !perms.canLogHse) skipped.push("hse");
 
     const syncedTicketSyncIds: string[] = [];
     const syncedExtractionSyncIds: string[] = [];
     const syncedAttendanceSyncIds: string[] = [];
     const syncedHseSyncIds: string[] = [];
 
-    for (const t of tickets) {
-      addWeighbridgeTicketServer(t, actor.actorRole);
-      syncedTicketSyncIds.push(t.clientSyncId);
+    if (!skipped.includes("tickets")) {
+      for (const ticket of tickets) {
+        await addWeighbridgeTicketServer(ticket, actor);
+        syncedTicketSyncIds.push(ticket.clientSyncId);
+      }
     }
-    for (const e of extractions) {
-      addExtractionLogServer(e, actor.actorRole);
-      syncedExtractionSyncIds.push(e.clientSyncId);
+    if (!skipped.includes("extractions")) {
+      for (const log of extractions) {
+        await addExtractionLogServer(log, actor);
+        syncedExtractionSyncIds.push(log.clientSyncId);
+      }
     }
-    for (const a of attendance) {
-      addAttendanceServer(a, actor.actorRole);
-      syncedAttendanceSyncIds.push(a.clientSyncId);
+    if (!skipped.includes("attendance")) {
+      for (const record of attendance) {
+        addAttendanceServer(record, actor);
+        syncedAttendanceSyncIds.push(record.clientSyncId);
+      }
     }
-    for (const h of hse) {
-      addHseIncidentServer(h, actor.actorRole);
-      if (h.clientSyncId) syncedHseSyncIds.push(h.clientSyncId);
-    }
-
-    const total =
-      syncedTicketSyncIds.length +
-      syncedExtractionSyncIds.length +
-      syncedAttendanceSyncIds.length +
-      syncedHseSyncIds.length;
-
-    if (total > 0) {
-      erpStore.auditLogs.unshift({
-        id: `aud-sync-${Date.now()}`,
-        tableName: "weighbridge_tickets",
-        recordRef: "OFFLINE-BATCH",
-        action: "SYNC_RECONCILE",
-        summary: `Reconciled ${syncedTicketSyncIds.length} ticket(s), ${syncedExtractionSyncIds.length} extraction(s), ${syncedAttendanceSyncIds.length} attendance, ${syncedHseSyncIds.length} HSE from IndexedDB.`,
-        actorName: actor.actorName,
-        actorRole: actor.actorRole,
-        createdAt: new Date().toISOString(),
-      });
+    if (!skipped.includes("hse")) {
+      for (const incident of hse) {
+        addHseIncidentServer(incident, actor);
+        if (incident.clientSyncId) syncedHseSyncIds.push(incident.clientSyncId);
+      }
     }
 
     return NextResponse.json({
@@ -73,12 +75,9 @@ export async function POST(request: Request) {
       syncedExtractionSyncIds,
       syncedAttendanceSyncIds,
       syncedHseSyncIds,
-      state: erpStore,
+      skipped,
     });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Batch sync failed" },
-      { status: 400 }
-    );
+    return jsonError(err, "Batch sync failed");
   }
 }

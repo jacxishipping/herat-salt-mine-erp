@@ -1,4 +1,17 @@
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import { StoreActor } from "@/lib/actor";
+import { getSecret } from "@/lib/auth";
+import {
+  findMirroredTicket,
+  maxTicketSequence,
+  persistExtractionLogPg,
+  persistFinancialEntryPg,
+  persistWeighbridgeTicketPg,
+  voidWeighbridgeTicketPg,
+} from "@/lib/db";
+import { reconcileStore, schedulePgPush } from "@/lib/pg-mirror";
 import {
   AttendanceRecord,
   AuditLogEntry,
@@ -16,7 +29,6 @@ import {
   PpeIssuance,
   ProcessingBatch,
   TonnageContract,
-  UserRole,
   Warehouse,
   WarehouseStockItem,
   WeighbridgeTicket,
@@ -54,12 +66,11 @@ export function generateQrHash(payload: {
   weighOutAt: string;
 }): string {
   return crypto
-    .createHash("sha256")
+    .createHmac("sha256", getSecret())
     .update(
-      `${payload.ticketNumber}|${payload.truckPlate}|${payload.netWeightKg}|${payload.weighOutAt}|HERAT-MOMP-SALT`
+      `${payload.ticketNumber}|${payload.truckPlate}|${payload.netWeightKg}|${payload.weighOutAt}`
     )
     .digest("hex")
-    .slice(0, 24)
     .toUpperCase();
 }
 
@@ -413,6 +424,7 @@ const initialState: ErpServerState = {
   financialLedger: [
     {
       id: "fin-01",
+      clientSyncId: "a1000000-0000-4000-8000-000000000011",
       entryType: "RECEIVABLE_PAYMENT",
       counterparty: "Khorasan Food Industries (Mashhad)",
       currency: "USD",
@@ -427,6 +439,7 @@ const initialState: ErpServerState = {
     },
     {
       id: "fin-02",
+      clientSyncId: "a1000000-0000-4000-8000-000000000012",
       entryType: "SUPPLIER_BILL",
       counterparty: "Herat Industrial Fuel & Diesel Co.",
       currency: "AFN",
@@ -518,6 +531,7 @@ const initialState: ErpServerState = {
   hseIncidents: [
     {
       id: "hse-01",
+      clientSyncId: "b2010000-0000-4000-8000-000000000301",
       zoneCode: "GHR-TUN-02",
       incidentType: "DUST_EXCEEDANCE",
       severity: "LOW",
@@ -528,6 +542,7 @@ const initialState: ErpServerState = {
     },
     {
       id: "hse-02",
+      clientSyncId: "b2010000-0000-4000-8000-000000000302",
       zoneCode: "GHR-PIT-01",
       incidentType: "NEAR_MISS",
       severity: "MEDIUM",
@@ -706,43 +721,166 @@ const initialState: ErpServerState = {
   ],
 };
 
-// Persist across hot-reloads in Next.js dev server
-const globalForErp = globalThis as unknown as { erpStore?: ErpServerState };
-export const erpStore: ErpServerState =
-  globalForErp.erpStore ?? structuredClone(initialState);
-if (process.env.NODE_ENV !== "production") {
-  globalForErp.erpStore = erpStore;
+const STORE_PATH = path.join(process.cwd(), "data", "erp-store.json");
+
+function containsDemo(state: ErpServerState): boolean {
+  return (
+    state.weighbridgeTickets.some((ticket) => ticket.ticketNumber.startsWith("KNT-")) ||
+    state.customers.some((customer) => customer.code === "CUS-EXP-001") ||
+    state.fleetAssets.some((asset) => asset.assetCode === "EXC-CAT336-02") ||
+    state.payrollRecords.some((row) => row.employeeCode === "EMP-GHR-011")
+  );
 }
 
-export function addWeighbridgeTicketServer(
+function stripDemo(state: ErpServerState) {
+  state.weighbridgeTickets = state.weighbridgeTickets.filter(
+    (ticket) => !ticket.ticketNumber.startsWith("KNT-")
+  );
+  state.customers = state.customers.filter((customer) => customer.code.startsWith("CUS-W-"));
+  state.invoices = state.invoices.filter(
+    (invoice) =>
+      !invoice.ticketNumber?.startsWith("KNT-") && !invoice.invoiceNumber.startsWith("INV-2026-")
+  );
+  state.payrollRecords = state.payrollRecords.filter((row) => row.employeeCode.startsWith("EMP-W-"));
+  state.financialLedger = state.financialLedger.filter(
+    (entry) =>
+      entry.clientSyncId !== "a1000000-0000-4000-8000-000000000011" &&
+      entry.clientSyncId !== "a1000000-0000-4000-8000-000000000012"
+  );
+  state.auditLogs = state.auditLogs.filter((entry) => !entry.recordRef?.startsWith("KNT-"));
+  state.extractionLogs = [];
+  state.weeklySeries = [];
+  state.warehouseStock = [];
+  state.processingBatches = [];
+  state.fleetAssets = [];
+  state.inventoryTransfers = [];
+  state.contracts = [];
+  state.mompRoyalties = [];
+  state.attendanceRecords = [];
+  state.ppeIssuances = [];
+  state.hseIncidents = [];
+}
+
+function loadPersistedState(): ErpServerState {
+  let state: ErpServerState;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(STORE_PATH, "utf8")) as ErpServerState;
+    state =
+      parsed && Array.isArray(parsed.weighbridgeTickets) && Array.isArray(parsed.zones)
+        ? parsed
+        : structuredClone(initialState);
+  } catch {
+    state = structuredClone(initialState);
+  }
+  if (containsDemo(state)) stripDemo(state);
+  return state;
+}
+
+function persistErpStore(sync = true) {
+  fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
+  const tmp = `${STORE_PATH}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(erpStore));
+  fs.renameSync(tmp, STORE_PATH);
+  if (sync) schedulePgPush(erpStore);
+}
+
+const globalForErp = globalThis as unknown as { erpStore?: ErpServerState };
+export const erpStore: ErpServerState = globalForErp.erpStore ?? loadPersistedState();
+globalForErp.erpStore = erpStore;
+
+let hydration: Promise<void> | null = null;
+
+export function ensureStoreHydrated(): Promise<void> {
+  if (!hydration) {
+    hydration = (async () => {
+      try {
+        const changed = await reconcileStore(erpStore);
+        if (changed) persistErpStore(false);
+      } catch {
+        // A failed read keeps the local ledger. Writes still fail if Postgres rejects them.
+      }
+    })();
+  }
+  return hydration;
+}
+
+function assertCan(actor: StoreActor, allowed: boolean, message: string) {
+  if (!allowed) throw new Error(`RBAC: ${message}`);
+}
+
+function requireText(value: unknown, label: string): string {
+  const text = String(value ?? "").trim();
+  if (!text) throw new Error(`${label} is required.`);
+  return text;
+}
+
+function requirePositive(value: unknown, label: string): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${label} must be greater than zero.`);
+  return n;
+}
+
+async function nextTicketNumber(): Promise<string> {
+  let max = 1844;
+  for (const ticket of erpStore.weighbridgeTickets) {
+    const match = /^KNT-(\d{4})-(\d+)$/.exec(ticket.ticketNumber);
+    if (match) max = Math.max(max, Number(match[2]));
+  }
+  max = Math.max(max, await maxTicketSequence());
+  return `KNT-${new Date().getUTCFullYear()}-${String(max + 1).padStart(6, "0")}`;
+}
+
+export async function addWeighbridgeTicketServer(
   input: Omit<
     WeighbridgeTicket,
     "id" | "ticketNumber" | "netWeightKg" | "qrPayloadHash" | "syncedAt" | "syncState"
   >,
-  actorRole: UserRole
-): WeighbridgeTicket {
-  // Idempotency check for offline sync
-  const existing = erpStore.weighbridgeTickets.find(
-    (t) => t.clientSyncId === input.clientSyncId
+  actor: StoreActor
+): Promise<WeighbridgeTicket> {
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canCreateWeighbridge,
+    "Role cannot issue weighbridge tickets."
   );
+  const clientSyncId = requireText(input.clientSyncId, "clientSyncId");
+  const existing = erpStore.weighbridgeTickets.find((t) => t.clientSyncId === clientSyncId);
   if (existing) return existing;
 
-  if (input.grossWeightKg <= input.tareWeightKg) {
+  const mirrored = await findMirroredTicket(clientSyncId);
+  if (mirrored) {
+    erpStore.weighbridgeTickets.unshift(mirrored);
+    persistErpStore();
+    return mirrored;
+  }
+
+  const grossWeightKg = requirePositive(input.grossWeightKg, "Gross weight");
+  const tareWeightKg = requirePositive(input.tareWeightKg, "Tare weight");
+  if (grossWeightKg <= tareWeightKg) {
     throw new Error("Gross weight must exceed Tare weight.");
   }
 
-  const netWeightKg = input.grossWeightKg - input.tareWeightKg;
-  const seq = 1845 + erpStore.weighbridgeTickets.length;
-  const ticketNumber = `KNT-2026-${String(seq).padStart(6, "0")}`;
+  const netWeightKg = grossWeightKg - tareWeightKg;
+  const weighOutAt = input.weighOutAt || new Date().toISOString();
+  const ticketNumber = await nextTicketNumber();
   const qrPayloadHash = generateQrHash({
     ticketNumber,
-    truckPlate: input.truckPlate,
+    truckPlate: requireText(input.truckPlate, "Truck plate"),
     netWeightKg,
-    weighOutAt: input.weighOutAt,
+    weighOutAt,
   });
 
   const ticket: WeighbridgeTicket = {
     ...input,
+    clientSyncId,
+    truckPlate: requireText(input.truckPlate, "Truck plate"),
+    driverName: requireText(input.driverName, "Driver name"),
+    driverTazkira: requireText(input.driverTazkira, "Driver Tazkira"),
+    destinationDetail: input.destinationDetail || "",
+    grossWeightKg,
+    tareWeightKg,
+    weighOutAt,
+    offlineCreatedAt: input.offlineCreatedAt || weighOutAt,
+    operatorName: actor.name,
     id: `tkt-${crypto.randomUUID().slice(0, 8)}`,
     ticketNumber,
     netWeightKg,
@@ -751,6 +889,32 @@ export function addWeighbridgeTicketServer(
     syncState: "SYNCED",
   };
 
+  await persistWeighbridgeTicketPg({
+    clientSyncId: ticket.clientSyncId,
+    ticketNumber: ticket.ticketNumber,
+    direction: ticket.direction,
+    truckPlate: ticket.truckPlate,
+    driverName: ticket.driverName,
+    driverTazkira: ticket.driverTazkira,
+    saltGrade: ticket.saltGrade,
+    destinationType: ticket.destinationType,
+    destinationDetail: ticket.destinationDetail,
+    grossWeightKg: ticket.grossWeightKg,
+    tareWeightKg: ticket.tareWeightKg,
+    scaleDeviceId: ticket.scaleDeviceId || "KANTA-GHR-01",
+    qrPayloadHash: ticket.qrPayloadHash,
+    weighOutAt: ticket.weighOutAt,
+    offlineCreatedAt: ticket.offlineCreatedAt,
+    zoneCode: ticket.zoneCode,
+    operatorEmail: actor.email,
+    counterpartyName: ticket.counterpartyName,
+    paymentMethod: ticket.paymentMethod,
+    hawalaRef: ticket.hawalaRef,
+    unitPriceAfnPerMt: ticket.unitPriceAfnPerMt,
+    lockedUsdToAfn: ticket.lockedUsdToAfn,
+    status: "ACTIVE",
+  });
+
   erpStore.weighbridgeTickets.unshift(ticket);
   erpStore.auditLogs.unshift({
     id: `aud-${crypto.randomUUID().slice(0, 8)}`,
@@ -758,85 +922,146 @@ export function addWeighbridgeTicketServer(
     recordRef: ticket.ticketNumber,
     action: "INSERT",
     summary: `Issued ${(netWeightKg / 1000).toFixed(2)} MT (${ticket.saltGrade}) for ${ticket.truckPlate}`,
-    actorName: ticket.operatorName,
-    actorRole,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-
+  persistErpStore();
   return ticket;
 }
 
-export function voidWeighbridgeTicketServer(
+export async function voidWeighbridgeTicketServer(
   ticketId: string,
   action: "REQUEST" | "APPROVE",
   reason: string,
-  actorName: string,
-  actorRole: UserRole
-): WeighbridgeTicket {
+  actor: StoreActor
+): Promise<WeighbridgeTicket> {
   const ticket = erpStore.weighbridgeTickets.find((t) => t.id === ticketId);
   if (!ticket) throw new Error("Ticket not found");
+  if (ticket.status === "VOIDED") throw new Error("Ticket is already voided.");
 
   if (action === "APPROVE") {
-    if (!ROLE_PERMISSIONS[actorRole].canApproveVoidTicket) {
-      throw new Error(
-        "SECURITY VIOLATION: Supervisor role (Mine Owner or Site Ops Manager) required to approve voiding."
-      );
+    assertCan(
+      actor,
+      ROLE_PERMISSIONS[actor.role].canApproveVoidTicket,
+      "Supervisor role (Mine Owner or Site Ops Manager) required to approve voiding."
+    );
+    if (ticket.status !== "VOID_PENDING") {
+      throw new Error("A void must be requested before a supervisor can approve it.");
     }
+    const voidReason = reason || ticket.voidReason || "Supervisor approved void";
+    await voidWeighbridgeTicketPg({
+      ticketNumber: ticket.ticketNumber,
+      status: "VOIDED",
+      reason: voidReason,
+      approverEmail: actor.email,
+    });
     ticket.status = "VOIDED";
-    ticket.voidReason = reason || ticket.voidReason || "Supervisor approved void";
-    ticket.voidApprovedBy = actorName;
-
+    ticket.voidReason = voidReason;
+    ticket.voidApprovedBy = actor.name;
     erpStore.auditLogs.unshift({
       id: `aud-${crypto.randomUUID().slice(0, 8)}`,
       tableName: "weighbridge_tickets",
       recordRef: ticket.ticketNumber,
       action: "VOID_APPROVE",
-      summary: `Void approved by ${actorName}: ${ticket.voidReason}`,
-      actorName,
-      actorRole,
+      summary: `Void approved by ${actor.name}: ${ticket.voidReason}`,
+      actorName: actor.name,
+      actorRole: actor.role,
       createdAt: new Date().toISOString(),
     });
   } else {
+    assertCan(
+      actor,
+      ROLE_PERMISSIONS[actor.role].canRequestVoidTicket,
+      "Role cannot request a weighbridge void."
+    );
+    if (ticket.status !== "ACTIVE") {
+      throw new Error("Only an active ticket can be submitted for void.");
+    }
+    const voidReason = requireText(reason, "Void reason");
+    await voidWeighbridgeTicketPg({
+      ticketNumber: ticket.ticketNumber,
+      status: "VOID_PENDING",
+      reason: voidReason,
+    });
     ticket.status = "VOID_PENDING";
-    ticket.voidReason = reason;
-
+    ticket.voidReason = voidReason;
     erpStore.auditLogs.unshift({
       id: `aud-${crypto.randomUUID().slice(0, 8)}`,
       tableName: "weighbridge_tickets",
       recordRef: ticket.ticketNumber,
       action: "VOID_REQUEST",
-      summary: `Void requested: ${reason}`,
-      actorName,
-      actorRole,
+      summary: `Void requested: ${voidReason}`,
+      actorName: actor.name,
+      actorRole: actor.role,
       createdAt: new Date().toISOString(),
     });
   }
 
+  persistErpStore();
   return ticket;
 }
 
-export function addExtractionLogServer(
+export async function addExtractionLogServer(
   input: Omit<ExtractionLog, "id" | "syncedAt" | "syncState">,
-  actorRole: UserRole
-): ExtractionLog {
-  const existing = erpStore.extractionLogs.find(
-    (e) => e.clientSyncId === input.clientSyncId
+  actor: StoreActor
+): Promise<ExtractionLog> {
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canCreateExtractionLog,
+    "Role cannot record extraction logs."
   );
+  const clientSyncId = requireText(input.clientSyncId, "clientSyncId");
+  const existing = erpStore.extractionLogs.find((e) => e.clientSyncId === clientSyncId);
   if (existing) return existing;
+
+  const zone = erpStore.zones.find(
+    (z) => z.id === input.zoneId || z.code === input.zoneCode
+  );
+  if (!zone) throw new Error("Unknown mine zone.");
+  const rawTonnageMt = requirePositive(input.rawTonnageMt, "Tonnage");
+  const logDate = input.logDate || new Date().toISOString().slice(0, 10);
+  const offlineCreatedAt = input.offlineCreatedAt || new Date().toISOString();
 
   const log: ExtractionLog = {
     ...input,
+    clientSyncId,
+    zoneId: zone.id,
+    zoneCode: zone.code,
+    rawTonnageMt,
+    logDate,
+    offlineCreatedAt,
+    fuelUsedL: Number(input.fuelUsedL) || 0,
+    engineHoursDelta: Number(input.engineHoursDelta) || 0,
+    moisturePct: Number(input.moisturePct) || 0,
     id: `ext-${crypto.randomUUID().slice(0, 8)}`,
     syncedAt: new Date().toISOString(),
     syncState: "SYNCED",
   };
 
+  await persistExtractionLogPg({
+    clientSyncId: log.clientSyncId,
+    zoneCode: log.zoneCode,
+    shiftCode: log.shiftCode,
+    logDate: log.logDate,
+    method: log.method,
+    rawTonnageMt: log.rawTonnageMt,
+    crewLeadName: requireText(log.crewLeadName, "Crew lead"),
+    fuelUsedL: log.fuelUsedL,
+    engineHoursDelta: log.engineHoursDelta,
+    moisturePct: log.moisturePct,
+    offlineCreatedAt: log.offlineCreatedAt,
+    operatorEmail: actor.email,
+  });
+
   erpStore.extractionLogs.unshift(log);
-  const zone = erpStore.zones.find((z) => z.id === log.zoneId);
-  if (zone) {
-    zone.todayExtractedMt = Number(
-      (zone.todayExtractedMt + log.rawTonnageMt).toFixed(2)
-    );
+  zone.todayExtractedMt = Number((zone.todayExtractedMt + log.rawTonnageMt).toFixed(2));
+  const asset = erpStore.fleetAssets.find((a) => a.assetCode === log.equipmentCode);
+  if (asset && log.engineHoursDelta > 0) {
+    asset.engineHours = Number((asset.engineHours + log.engineHoursDelta).toFixed(1));
+    if (asset.engineHours >= asset.nextServiceHours && asset.status === "OPERATIONAL") {
+      asset.status = "SERVICE_DUE";
+    }
   }
 
   erpStore.auditLogs.unshift({
@@ -845,31 +1070,42 @@ export function addExtractionLogServer(
     recordRef: log.zoneCode,
     action: "INSERT",
     summary: `Logged ${log.rawTonnageMt} MT (${log.method}) by ${log.crewLeadName}`,
-    actorName: log.crewLeadName,
-    actorRole,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-
+  persistErpStore();
   return log;
 }
 
 export function addProcessingBatchServer(
   input: Omit<ProcessingBatch, "id" | "batchCode" | "shrinkageMt" | "processedAt">,
-  actorRole: UserRole
+  actor: StoreActor
 ): ProcessingBatch {
-  if (!ROLE_PERMISSIONS[actorRole].canManageProcessing) {
-    throw new Error("RBAC: Role cannot record processing batches.");
-  }
-  if (input.outputTonnageMt > input.intakeTonnageMt) {
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canManageProcessing,
+    "Role cannot record processing batches."
+  );
+  const intakeTonnageMt = requirePositive(input.intakeTonnageMt, "Intake tonnage");
+  const outputTonnageMt = requirePositive(input.outputTonnageMt, "Output tonnage");
+  if (outputTonnageMt > intakeTonnageMt) {
     throw new Error("Output tonnage cannot exceed raw intake tonnage.");
   }
-
-  const shrinkageMt = Number(
-    (input.intakeTonnageMt - input.outputTonnageMt).toFixed(2)
+  const warehouse = erpStore.warehouses.find(
+    (w) => w.id === input.warehouseId || w.code === input.warehouseCode
   );
+  if (!warehouse) throw new Error("Unknown warehouse.");
+
+  const shrinkageMt = Number((intakeTonnageMt - outputTonnageMt).toFixed(2));
   const seq = 414 + erpStore.processingBatches.length;
   const batch: ProcessingBatch = {
     ...input,
+    intakeTonnageMt,
+    outputTonnageMt,
+    warehouseId: warehouse.id,
+    warehouseCode: warehouse.code,
+    supervisorName: actor.name,
     id: `proc-${crypto.randomUUID().slice(0, 8)}`,
     batchCode: `PRC-2026-0${seq}`,
     shrinkageMt,
@@ -900,32 +1136,40 @@ export function addProcessingBatchServer(
     recordRef: batch.batchCode,
     action: "INSERT",
     summary: `Processed ${batch.outputTonnageMt} MT (${batch.saltGrade}, ${batch.iodinePpm} ppm I2) into ${batch.warehouseCode}`,
-    actorName: batch.supervisorName,
-    actorRole,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-
+  persistErpStore();
   return batch;
 }
 
-export function addFinancialEntryServer(
+export async function addFinancialEntryServer(
   input: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt">,
-  actorRole: UserRole
-): FinancialEntry {
-  if (!ROLE_PERMISSIONS[actorRole].canManageFinance) {
-    throw new Error("RBAC: Only Mine Owner or Finance Officer can post financial entries.");
-  }
+  actor: StoreActor
+): Promise<FinancialEntry> {
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canManageFinance,
+    "Only Mine Owner or Finance Officer can post financial entries."
+  );
+  const amount = requirePositive(input.amount, "Amount");
+  const lockedUsdToAfn = requirePositive(input.lockedUsdToAfn, "Locked FX rate");
   const amountAfnEquiv =
-    input.currency === "USD"
-      ? Number((input.amount * input.lockedUsdToAfn).toFixed(2))
-      : input.amount;
+    input.currency === "USD" ? Number((amount * lockedUsdToAfn).toFixed(2)) : amount;
 
   const entry: FinancialEntry = {
     ...input,
+    amount,
+    lockedUsdToAfn,
+    counterparty: requireText(input.counterparty, "Counterparty"),
+    recordedBy: actor.name,
+    clientSyncId: crypto.randomUUID(),
     id: `fin-${crypto.randomUUID().slice(0, 8)}`,
     amountAfnEquiv,
     recordedAt: new Date().toISOString(),
   };
+  await persistFinancialEntryPg(entry, actor.email);
   erpStore.financialLedger.unshift(entry);
 
   if (entry.entryType === "RECEIVABLE_PAYMENT") {
@@ -943,25 +1187,30 @@ export function addFinancialEntryServer(
     recordRef: entry.hawalaCode || entry.bankRef || entry.id.toUpperCase(),
     action: "INSERT",
     summary: `${entry.entryType}: ${entry.amount} ${entry.currency} via ${entry.method} (${entry.counterparty})`,
-    actorName: entry.recordedBy,
-    actorRole,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-
+  persistErpStore();
   return entry;
 }
 
 export function updateRoyaltyStatusServer(
   royaltyId: string,
   status: "FILED" | "PAID",
-  actorName: string,
-  actorRole: UserRole
+  actor: StoreActor
 ): MompRoyaltyAssessment {
-  if (!ROLE_PERMISSIONS[actorRole].canManageFinance) {
-    throw new Error("RBAC: Only Mine Owner or Finance Officer can update MoMP royalty status.");
-  }
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canManageFinance,
+    "Only Mine Owner or Finance Officer can update MoMP royalty status."
+  );
   const item = erpStore.mompRoyalties.find((r) => r.id === royaltyId);
   if (!item) throw new Error("Royalty assessment not found");
+  if (item.status === "PAID") throw new Error("A paid royalty assessment cannot be changed.");
+  if (item.status === "FILED" && status !== "PAID") {
+    throw new Error("A filed royalty assessment can only be marked paid.");
+  }
   item.status = status;
 
   erpStore.auditLogs.unshift({
@@ -970,23 +1219,23 @@ export function updateRoyaltyStatusServer(
     recordRef: item.customsBorderRef,
     action: "STATUS_UPDATE",
     summary: `MoMP Royalty (${item.periodLabel}) marked ${status}`,
-    actorName,
-    actorRole,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-
+  persistErpStore();
   return item;
 }
 
 export function addHseIncidentServer(
   input: Omit<HseIncident, "id" | "reportedAt">,
-  actorRole: UserRole
+  actor: StoreActor
 ): HseIncident {
-  if (!ROLE_PERMISSIONS[actorRole].canLogHse) {
-    throw new Error("RBAC: Role cannot log HSE incidents.");
-  }
+  assertCan(actor, ROLE_PERMISSIONS[actor.role].canLogHse, "Role cannot log HSE incidents.");
   const incident: HseIncident = {
     ...input,
+    description: requireText(input.description, "Incident description"),
+    reportedBy: actor.name,
     id: `hse-${crypto.randomUUID().slice(0, 8)}`,
     reportedAt: new Date().toISOString(),
   };
@@ -998,11 +1247,11 @@ export function addHseIncidentServer(
     recordRef: incident.zoneCode,
     action: "INSERT",
     summary: `HSE ${incident.severity} ${incident.incidentType}: ${incident.description.slice(0, 60)}`,
-    actorName: incident.reportedBy,
-    actorRole,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-
+  persistErpStore();
   return incident;
 }
 
@@ -1011,12 +1260,13 @@ export function logFleetMaintenanceServer(
   action: "COMPLETE_SERVICE" | "LOG_BREAKDOWN",
   downtimeDeltaHrs: number,
   note: string,
-  actorName: string,
-  actorRole: UserRole
+  actor: StoreActor
 ): FleetAsset {
-  if (!ROLE_PERMISSIONS[actorRole].canCreateExtractionLog) {
-    throw new Error("RBAC: Only Mine Owner or Site Ops Manager can update fleet maintenance.");
-  }
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canCreateExtractionLog,
+    "Only Mine Owner or Site Ops Manager can update fleet maintenance."
+  );
   const asset = erpStore.fleetAssets.find((a) => a.id === assetId);
   if (!asset) throw new Error("Fleet asset not found");
 
@@ -1039,35 +1289,36 @@ export function logFleetMaintenanceServer(
     recordRef: asset.assetCode,
     action: "STATUS_UPDATE",
     summary: `${action} on ${asset.assetCode}: ${asset.lastNote}`,
-    actorName,
-    actorRole,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-
+  persistErpStore();
   return asset;
 }
 
 export function addInventoryTransferServer(
   input: Omit<InventoryTransfer, "id" | "transferCode" | "createdAt">,
-  actorRole: UserRole
+  actor: StoreActor
 ): InventoryTransfer {
-  if (!ROLE_PERMISSIONS[actorRole].canManageInventory) {
-    throw new Error("RBAC: Role cannot record warehouse transfers or shrinkage.");
-  }
-
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canManageInventory,
+    "Role cannot record warehouse transfers or shrinkage."
+  );
+  const quantityMt = requirePositive(input.quantityMt, "Quantity");
   const fromStock = erpStore.warehouseStock.find(
     (s) =>
       s.warehouseCode === input.fromWarehouseCode &&
       s.saltGrade === input.saltGrade
   );
-  if (fromStock) {
-    fromStock.quantityMt = Math.max(
-      0,
-      Number((fromStock.quantityMt - input.quantityMt).toFixed(2))
-    );
+  if (!fromStock || fromStock.quantityMt < quantityMt) {
+    throw new Error("Insufficient stock of that grade in the source warehouse.");
   }
+  fromStock.quantityMt = Number((fromStock.quantityMt - quantityMt).toFixed(2));
 
-  if (input.type === "TRANSFER" && input.toWarehouseCode) {
+  if (input.type === "TRANSFER") {
+    if (!input.toWarehouseCode) throw new Error("A transfer needs a destination warehouse.");
     const destWh = erpStore.warehouses.find(
       (w) => w.code === input.toWarehouseCode
     );
@@ -1077,22 +1328,25 @@ export function addInventoryTransferServer(
         s.saltGrade === input.saltGrade
     );
     if (toStock) {
-      toStock.quantityMt = Number(
-        (toStock.quantityMt + input.quantityMt).toFixed(2)
-      );
+      toStock.quantityMt = Number((toStock.quantityMt + quantityMt).toFixed(2));
     } else if (destWh) {
       erpStore.warehouseStock.push({
         warehouseId: destWh.id,
         warehouseCode: destWh.code,
         saltGrade: input.saltGrade,
-        quantityMt: input.quantityMt,
+        quantityMt,
       });
+    } else {
+      fromStock.quantityMt = Number((fromStock.quantityMt + quantityMt).toFixed(2));
+      throw new Error("Destination warehouse was not found.");
     }
   }
 
   const prefix = input.type === "TRANSFER" ? "TRF" : "ADJ";
   const record: InventoryTransfer = {
     ...input,
+    quantityMt,
+    recordedBy: actor.name,
     id: `trf-${crypto.randomUUID().slice(0, 8)}`,
     transferCode: `${prefix}-2026-0${200 + erpStore.inventoryTransfers.length}`,
     createdAt: new Date().toISOString(),
@@ -1106,23 +1360,25 @@ export function addInventoryTransferServer(
     action: "TRANSFER",
     summary:
       input.type === "TRANSFER"
-        ? `Transferred ${input.quantityMt} MT (${input.saltGrade}) ${input.fromWarehouseCode} -> ${input.toWarehouseCode}`
-        : `Shrinkage adjustment -${input.quantityMt} MT (${input.saltGrade}) at ${input.fromWarehouseCode}`,
-    actorName: input.recordedBy,
-    actorRole,
+        ? `Transferred ${quantityMt} MT (${input.saltGrade}) ${input.fromWarehouseCode} -> ${input.toWarehouseCode}`
+        : `Shrinkage adjustment -${quantityMt} MT (${input.saltGrade}) at ${input.fromWarehouseCode}`,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
-
+  persistErpStore();
   return record;
 }
 
 export function addContractServer(
   input: Omit<TonnageContract, "id" | "contractCode" | "deliveredMt" | "status">,
-  actorRole: UserRole
+  actor: StoreActor
 ): TonnageContract {
-  if (!ROLE_PERMISSIONS[actorRole].canManageFinance) {
-    throw new Error("RBAC: Only Mine Owner or Finance Officer can create contracts.");
-  }
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canManageFinance,
+    "Only Mine Owner or Finance Officer can create contracts."
+  );
   const contract: TonnageContract = {
     ...input,
     id: `ctr-${crypto.randomUUID().slice(0, 8)}`,
@@ -1137,25 +1393,28 @@ export function addContractServer(
     recordRef: contract.contractCode,
     action: "INSERT",
     summary: `Signed ${contract.contractedMt} MT contract with ${contract.customerName}`,
-    actorName: actorRole,
-    actorRole,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
+  persistErpStore();
   return contract;
 }
 
 export function recordInvoicePaymentServer(
   invoiceId: string,
   paymentAfn: number,
-  actorName: string,
-  actorRole: UserRole
+  actor: StoreActor
 ): InvoiceRecord {
-  if (!ROLE_PERMISSIONS[actorRole].canManageFinance) {
-    throw new Error("RBAC: Only Mine Owner or Finance Officer can record invoice payments.");
-  }
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canManageFinance,
+    "Only Mine Owner or Finance Officer can record invoice payments."
+  );
   const inv = erpStore.invoices.find((i) => i.id === invoiceId);
   if (!inv) throw new Error("Invoice not found");
-  inv.paidAfn = Math.min(inv.totalAfn, inv.paidAfn + paymentAfn);
+  const payment = requirePositive(paymentAfn, "Payment");
+  inv.paidAfn = Math.min(inv.totalAfn, inv.paidAfn + payment);
   inv.status = inv.paidAfn >= inv.totalAfn ? "PAID" : "PARTIAL";
 
   erpStore.auditLogs.unshift({
@@ -1163,18 +1422,25 @@ export function recordInvoicePaymentServer(
     tableName: "contracts_invoices",
     recordRef: inv.invoiceNumber,
     action: "STATUS_UPDATE",
-    summary: `Recorded ${paymentAfn} AFN payment on ${inv.invoiceNumber} -> ${inv.status}`,
-    actorName,
-    actorRole,
+    summary: `Recorded ${payment} AFN payment on ${inv.invoiceNumber} -> ${inv.status}`,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
+  persistErpStore();
   return inv;
 }
 
 export function addAttendanceServer(
   input: Omit<AttendanceRecord, "id" | "syncState">,
-  actorRole: UserRole
+  actor: StoreActor
 ): AttendanceRecord {
+  const perms = ROLE_PERMISSIONS[actor.role];
+  assertCan(
+    actor,
+    perms.canLogHse || perms.canManagePayroll || perms.canCreateExtractionLog,
+    "Role cannot record attendance."
+  );
   const existing = erpStore.attendanceRecords.find(
     (a) => a.clientSyncId === input.clientSyncId
   );
@@ -1192,26 +1458,39 @@ export function addAttendanceServer(
     recordRef: rec.employeeCode,
     action: "INSERT",
     summary: `${rec.fullName} checked in (${rec.method}) — ${rec.status}`,
-    actorName: rec.fullName,
-    actorRole,
+    actorName: actor.name,
+    actorRole: actor.role,
     createdAt: new Date().toISOString(),
   });
+  persistErpStore();
   return rec;
 }
 
 export function addPpeIssuanceServer(
   input: Omit<PpeIssuance, "id">,
-  actorRole: UserRole
+  actor: StoreActor
 ): PpeIssuance {
-  if (!ROLE_PERMISSIONS[actorRole].canLogHse) {
-    throw new Error("RBAC: Role cannot issue PPE records.");
-  }
+  assertCan(actor, ROLE_PERMISSIONS[actor.role].canLogHse, "Role cannot issue PPE records.");
   const rec: PpeIssuance = {
     ...input,
+    inspector: actor.name,
     id: `ppe-${crypto.randomUUID().slice(0, 8)}`,
   };
   erpStore.ppeIssuances.unshift(rec);
+  persistErpStore();
   return rec;
+}
+
+export function setExchangeRateServer(rate: number, actor: StoreActor): number {
+  assertCan(
+    actor,
+    ROLE_PERMISSIONS[actor.role].canManageFinance,
+    "Only Mine Owner or Finance Officer can lock the FX rate."
+  );
+  const locked = requirePositive(rate, "FX rate");
+  erpStore.usdToAfn = locked;
+  persistErpStore();
+  return locked;
 }
 
 

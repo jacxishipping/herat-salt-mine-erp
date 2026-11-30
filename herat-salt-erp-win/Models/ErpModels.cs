@@ -27,6 +27,7 @@ public sealed class MineZone
     public double EstimatedReservesMt { get; set; }
     public double DailyTargetMt { get; set; }
     public double TodayExtractedMt { get; set; }
+    public string GpsCoords { get; set; } = "";
     public double ProgressPct => DailyTargetMt > 0 ? Math.Min(100, Math.Round((TodayExtractedMt / DailyTargetMt) * 100, 1)) : 0;
 }
 
@@ -85,6 +86,7 @@ public sealed class WeighbridgeTicket
     public string OperatorName { get; set; } = "";
     public string VoidReason { get; set; } = "";
     public string VoidApprovedBy { get; set; } = "";
+    public string VoidApprovedByEmail { get; set; } = "";
     public DateTime WeighOutAt { get; set; } = DateTime.UtcNow;
 }
 
@@ -158,6 +160,7 @@ public sealed class InvoiceRecord
 public sealed class FinancialEntry
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string ClientSyncId { get; set; } = "";
     public string EntryType { get; set; } = "RECEIVABLE_PAYMENT";
     public string Counterparty { get; set; } = "";
     public string Currency { get; set; } = "USD";
@@ -191,7 +194,9 @@ public sealed class EmployeePayroll
     public double DailyWageAfn { get; set; }
     public double TonBonusAfn { get; set; }
     public double AdvancesDeductionAfn { get; set; }
-    public double NetPayableAfn => Math.Max(0, (DaysWorked * DailyWageAfn) + TonBonusAfn - AdvancesDeductionAfn);
+    public double NetPayableAfn => SalaryStatus == "PAID"
+        ? 0
+        : Math.Max(0, (DaysWorked * DailyWageAfn) + TonBonusAfn - AdvancesDeductionAfn);
     public string SalaryStatus { get; set; } = "UNPAID"; // UNPAID, PAID
     public string LastPaidDate { get; set; } = "-";
 }

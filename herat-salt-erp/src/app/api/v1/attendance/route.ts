@@ -1,40 +1,42 @@
 import { NextResponse } from "next/server";
-import { resolveActorFromRequest } from "@/lib/api-auth";
+import { HttpError, jsonError, requireActor } from "@/lib/api-auth";
+import { ROLE_PERMISSIONS } from "@/lib/rbac";
 import {
   addAttendanceServer,
   addPpeIssuanceServer,
+  ensureStoreHydrated,
   erpStore,
 } from "@/lib/server-store";
-import { UserRole } from "@/types/erp";
 
-export async function GET() {
-  return NextResponse.json({
-    attendanceRecords: erpStore.attendanceRecords,
-    ppeIssuances: erpStore.ppeIssuances,
-  });
+export async function GET(request: Request) {
+  try {
+    const actor = requireActor(request);
+    const perms = ROLE_PERMISSIONS[actor.role];
+    if (!perms.canLogHse && !perms.canManagePayroll && !perms.canCreateExtractionLog) {
+      throw new HttpError(403, "RBAC: This role cannot view attendance.");
+    }
+    await ensureStoreHydrated();
+    return NextResponse.json({
+      attendanceRecords: erpStore.attendanceRecords,
+      ppeIssuances: perms.canLogHse ? erpStore.ppeIssuances : [],
+    });
+  } catch (err) {
+    return jsonError(err);
+  }
 }
 
 export async function POST(request: Request) {
   try {
+    const actor = requireActor(request);
+    await ensureStoreHydrated();
     const body = await request.json();
-    const actor = resolveActorFromRequest(
-      request,
-      (body.actorRole as UserRole) || "HSE_COMPLIANCE_OFFICER",
-      body.actorName || "HSE Officer"
-    );
     if (body.ppe) {
-      const ppe = addPpeIssuanceServer(
-        { ...body.ppe, inspector: actor.actorName },
-        actor.actorRole
-      );
+      const ppe = addPpeIssuanceServer(body.ppe, actor);
       return NextResponse.json({ ppe }, { status: 201 });
     }
-    const attendance = addAttendanceServer(body.attendance, actor.actorRole);
+    const attendance = addAttendanceServer(body.attendance, actor);
     return NextResponse.json({ attendance }, { status: 201 });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Attendance/PPE failed" },
-      { status: 403 }
-    );
+    return jsonError(err, "Attendance/PPE failed");
   }
 }
