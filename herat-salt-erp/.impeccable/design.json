@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T00:00:00Z",
+  "title": "Design System: Herat Salt Mine ERP",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Salt Crystal Brass", "canonical": "#D4B35A", "tonalRamp": ["#1A1714", "#3D331E", "#6B5528", "#9C7B2E", "#D4B35A", "#E0C26E", "#EDD48A", "#F7E8B8"] },
+      "neutral-bg": { "role": "neutral", "displayName": "Mine Wall", "canonical": "#0C0A08", "tonalRamp": ["#060504", "#0C0A08", "#121110", "#1A1714", "#2A2621", "#3D3832", "#5E5A54", "#8C8880"] },
+      "text-primary": { "role": "neutral", "displayName": "Primary Text", "canonical": "#EDECE8", "tonalRamp": ["#8C8880", "#A4A098", "#C0BCB4", "#D8D4CC", "#EDECE8", "#F2F0EC", "#F6F5F2", "#FAFAF8"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "KPI values and page titles only." },
+      "mono": { "displayName": "Mono", "purpose": "All numbers, codes, measurements, and financial figures." }
+    },
+    "shadows": [
+      { "name": "shadow-sm", "value": "0 1px 2px rgba(0,0,0,0.35)", "purpose": "Small depth hint on light theme." },
+      { "name": "shadow-lg", "value": "0 8px 28px rgba(0,0,0,0.4)", "purpose": "Card hover state on dark theme." },
+      { "name": "shadow-glow", "value": "0 4px 16px rgba(212,179,90,0.2)", "purpose": "Primary button hover glow." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Default easing for all transitions." },
+      { "name": "ease-spring", "value": "cubic-bezier(0.34, 1.56, 0.64, 1)", "purpose": "Spring for toggles and press feedback." },
+      { "name": "duration-hover", "value": "150ms", "purpose": "Hover, press, toggle transitions." },
+      { "name": "duration-enter", "value": "250ms", "purpose": "Fade/slide entrance animations." }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "900px", "purpose": "Sidebar collapses, single-column layout." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action button with brass fill. Used for save, issue ticket, sign in, record payment.",
+      "html": "<button class=\"ds-btn-primary\">Issue Ticket</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600; background: #D4B35A; color: #1A1714; border: 1px solid transparent; cursor: pointer; white-space: nowrap; transition: background 0.15s cubic-bezier(0.22,1,0.36,1), box-shadow 0.15s cubic-bezier(0.22,1,0.36,1); } .ds-btn-primary:hover:not(:disabled) { background: #E0C26E; box-shadow: 0 4px 16px rgba(212,179,90,0.2); } .ds-btn-primary:active:not(:disabled) { transform: scale(0.96); } .ds-btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary ghost button. Used for cancel, close, secondary actions.",
+      "html": "<button class=\"ds-btn-ghost\">Close</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 500; background: transparent; color: #8C8880; border: 0; cursor: pointer; white-space: nowrap; transition: background 0.15s cubic-bezier(0.22,1,0.36,1), color 0.15s cubic-bezier(0.22,1,0.36,1); } .ds-btn-ghost:hover:not(:disabled) { background: #1A1714; color: #EDECE8; } .ds-btn-ghost:disabled { opacity: 0.4; cursor: not-allowed; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive action button. Used for void approve, delete, danger actions.",
+      "html": "<button class=\"ds-btn-danger\">Approve Void</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 500; background: rgba(244,63,94,0.12); color: #F43F5E; border: 1px solid transparent; cursor: pointer; white-space: nowrap; transition: background 0.15s cubic-bezier(0.22,1,0.36,1); } .ds-btn-danger:hover:not(:disabled) { background: rgba(244,63,94,0.18); } .ds-btn-danger:disabled { opacity: 0.4; cursor: not-allowed; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Standard content card. Used for KPI cards, form groups, table containers, and panel sections.",
+      "html": "<div class=\"ds-card\"><div style=\"font-size: 11.5px; font-weight: 500; color: #5E5A54; margin-bottom: 8px;\">Extracted Today</div><div style=\"font-size: 22px; font-weight: 600; font-family: 'JetBrains Mono', monospace; color: #EDECE8;\">847.3 MT</div></div>",
+      "css": ".ds-card { background: #121110; border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 18px; transition: border-color 0.2s cubic-bezier(0.22,1,0.36,1), box-shadow 0.25s cubic-bezier(0.22,1,0.36,1); } .ds-card:hover { border-color: rgba(255,255,255,0.13); box-shadow: 0 8px 28px rgba(0,0,0,0.4); }"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standard text input and select field.",
+      "html": "<div><label style=\"display: block; font-size: 11.5px; font-weight: 500; color: #5E5A54; margin-bottom: 5px;\">Truck Plate</label><input class=\"ds-input\" placeholder=\"Plate on the slip\" /></div>",
+      "css": ".ds-input { background: #0A0907; border: 1px solid rgba(255,255,255,0.06); color: #EDECE8; border-radius: 8px; padding: 8px 12px; font-size: 12.5px; outline: none; width: 100%; transition: border-color 0.15s cubic-bezier(0.22,1,0.36,1), box-shadow 0.15s cubic-bezier(0.22,1,0.36,1); } .ds-input:focus { border-color: #D4B35A; box-shadow: 0 0 0 3px rgba(212,179,90,0.12); } .ds-input::placeholder { color: #413D38; }"
+    },
+    {
+      "name": "Status Dot",
+      "kind": "tag",
+      "refersTo": "status-dot",
+      "description": "Semantic status indicator. Green for active/synced, amber for pending, rose for voided/error.",
+      "html": "<span class=\"ds-status-dot-green\">Active</span> <span class=\"ds-status-dot-amber\">Pending</span> <span class=\"ds-status-dot-rose\">Voided</span>",
+      "css": ".ds-status-dot-green { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #22C55E; } .ds-status-dot-green::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22C55E; flex-shrink: 0; } .ds-status-dot-amber { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #F59E0B; } .ds-status-dot-amber::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #F59E0B; flex-shrink: 0; } .ds-status-dot-rose { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #F43F5E; } .ds-status-dot-rose::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #F43F5E; flex-shrink: 0; }"
+    },
+    {
+      "name": "Table",
+      "kind": "custom",
+      "refersTo": "table-base",
+      "description": "Standard data table with sticky headers, hairline borders, and hover row state.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Ticket</th><th>Buyer</th><th>Net Kg</th><th>Status</th></tr></thead><tbody><tr><td class=\"mono\">KNT-2481</td><td>Herat Food Industries</td><td class=\"mono\">12,400 kg</td><td><span class=\"ds-status-dot-green\">Active</span></td></tr></tbody></table>",
+      "css": ".ds-table { width: 100%; font-size: 12.5px; border-collapse: separate; border-spacing: 0; text-align: start; } .ds-table thead th { padding: 10px 16px; font-weight: 600; color: #5E5A54; font-size: 11.5px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.06); position: sticky; top: 0; background: #121110; } .ds-table tbody tr { transition: background 0.12s cubic-bezier(0.22,1,0.36,1); } .ds-table tbody tr:not(:last-child) td { border-bottom: 1px solid rgba(255,255,255,0.06); } .ds-table tbody tr:hover { background: rgba(255,255,255,0.02); } .ds-table td { padding: 10px 16px; vertical-align: middle; } .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Mine Office",
+    "overview": "The interface belongs to a site foreman's office at the edge of the Ghoryan salt plain. Warm mineral surfaces, brass desk fixtures, and paper ledgers — not a SaaS dashboard. The palette takes its character from the earth: warm charcoal backgrounds instead of cool navy, a brass accent drawn from salt crystal and old weighing scales. The system is Operate mode: task completion, scanability, and reliability outrank decoration. Color lives in the data — KPI numbers, status indicators, the brass accent on one or two elements per screen — while surfaces, borders, and text stay in a quiet neutral ramp.",
+    "keyCharacteristics": [
+      "Warm mineral neutrals, not cool grey or navy",
+      "One brass accent, used sparingly on primary actions and key figures",
+      "One UI family (Inter), one mono family (JetBrains Mono for data)",
+      "Sentence-case labels, no uppercase tracking",
+      "Named CSS transitions with cubic-bezier(0.22, 1, 0.36, 1) easing",
+      "Depth from surface steps and hairlines, not shadows"
+    ],
+    "rules": [
+      { "name": "The One Accent Rule", "body": "The brass accent is used on the primary action, the active navigation selection, KPI key figures, and progress bars. It never appears on decorative elements, borders, or secondary content.", "section": "colors" },
+      { "name": "The Sentence Case Rule", "body": "All labels, headers, and buttons use sentence case. Never uppercase, never wide tracking.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Surfaces are flat at rest. Elevation comes from surface steps and hairlines, never from shadows on dark theme.", "section": "elevation" }
+    ],
+    "dos": [
+      "Use the brass accent sparingly — primary actions, key figures, and selection states only.",
+      "Use JetBrains Mono for all numbers, codes, and measurements.",
+      "Use sentence case for all labels, buttons, and section headers.",
+      "Keep table cell padding consistent at 10px vertical / 16px horizontal.",
+      "Use the --ease-out curve (cubic-bezier(0.22, 1, 0.36, 1)) for all transitions."
+    ],
+    "donts": [
+      "Don't use uppercase tracking on any label.",
+      "Don't use gradient text, glows, or transition: all.",
+      "Don't put color on icons — icons use text-muted or text-secondary.",
+      "Don't use font-weight: 700 or bold — the system max is 600.",
+      "Don't add sparklines, mini charts, or icons to every stat card."
+    ]
+  }
+}

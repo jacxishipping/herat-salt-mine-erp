@@ -693,7 +693,7 @@ function Field({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{label}</span>
+      <span className="field-label">{label}</span>
       <input
         className="field w-full text-xs"
         type={type}
@@ -709,7 +709,7 @@ function Field({
 function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (value: string) => void }) {
   return (
     <label className="block space-y-1">
-      <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{label}</span>
+      <span className="field-label">{label}</span>
       <select className="field w-full text-xs" value={value} onChange={(event) => onChange(event.target.value)}>
         {options.length === 0 ? <option value="">None yet</option> : null}
         {options.map((option) => <option key={option} value={option}>{option}</option>)}
