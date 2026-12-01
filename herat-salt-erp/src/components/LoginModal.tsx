@@ -72,7 +72,7 @@ export function LoginModal({ onSuccess, onClose, canClose = true }: LoginModalPr
           style={{ borderBottom: "1px solid var(--border-hair)" }}
         >
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-indigo-400" />
+            <ShieldCheck className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
             <span id="login-dialog-title" className="text-sm font-semibold">
               JWT Operator Sign-In (RBAC)
             </span>

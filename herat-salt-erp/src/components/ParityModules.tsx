@@ -183,7 +183,7 @@ export function LaborDesk({
           </thead>
           <tbody>
             {records.slice(0, 40).map((row) => (
-              <tr key={row.employeeCode} className="border-t" style={{ borderColor: "var(--border)" }}>
+              <tr key={row.employeeCode} className="border-t" style={{ borderColor: "var(--border-hair)" }}>
                 <td className="py-1.5 pr-3">{row.fullName}<div className="mono text-[10px]" style={{ color: "var(--text-muted)" }}>{row.employeeCode}</div></td>
                 <td className="py-1.5 pr-3">{row.daysWorked}</td>
                 <td className="py-1.5 pr-3">{money(row.netPayableAfn)}</td>
@@ -369,10 +369,10 @@ function StoresPage({ canInventory, consumables, onRun }: ParityProps) {
           </thead>
           <tbody>
             {consumables.map((row) => (
-              <tr key={row.skuCode} className="border-t" style={{ borderColor: "var(--border)" }}>
+              <tr key={row.skuCode} className="border-t" style={{ borderColor: "var(--border-hair)" }}>
                 <td className="py-1.5 pr-3 mono">{row.skuCode}</td>
                 <td className="py-1.5 pr-3">{row.itemName}</td>
-                <td className="py-1.5 pr-3" style={{ color: row.stockQty <= row.reorderLevel ? "var(--danger, #f43f5e)" : undefined }}>{row.stockQty} {row.unit}</td>
+                <td className="py-1.5 pr-3" style={{ color: row.stockQty <= row.reorderLevel ? "var(--rose)" : undefined }}>{row.stockQty} {row.unit}</td>
                 <td className="py-1.5 pr-3">{row.reorderLevel}</td>
                 <td className="py-1.5 text-right space-x-1">
                   {canInventory ? (
@@ -429,7 +429,7 @@ function ExportsPage({ canExport, customers, tickets = [], exportShipments, onRu
           </thead>
           <tbody>
             {exportShipments.map((row) => (
-              <tr key={row.shipmentCode} className="border-t" style={{ borderColor: "var(--border)" }}>
+              <tr key={row.shipmentCode} className="border-t" style={{ borderColor: "var(--border-hair)" }}>
                 <td className="py-1.5 pr-3">{row.shipmentCode}<div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{row.buyerName} · {row.truckPlate}</div></td>
                 <td className="py-1.5 pr-3">{row.borderPost}</td>
                 <td className="py-1.5 pr-3">{row.tonnageMt}</td>
@@ -560,7 +560,7 @@ function SuppliersPage({ canFinance, supplierBills, onRun }: ParityProps) {
           </thead>
           <tbody>
             {supplierBills.map((row) => (
-              <tr key={row.billNumber} className="border-t" style={{ borderColor: "var(--border)" }}>
+              <tr key={row.billNumber} className="border-t" style={{ borderColor: "var(--border-hair)" }}>
                 <td className="py-1.5 pr-3 mono">{row.billNumber}</td>
                 <td className="py-1.5 pr-3">{row.supplierName}</td>
                 <td className="py-1.5 pr-3">{money(row.amountAfn)}</td>
@@ -613,7 +613,7 @@ function ObligationsPage({ canFinance, glAccounts, governmentObligations, onRun 
           </thead>
           <tbody>
             {governmentObligations.map((row) => (
-              <tr key={row.obligationCode} className="border-t" style={{ borderColor: "var(--border)" }}>
+              <tr key={row.obligationCode} className="border-t" style={{ borderColor: "var(--border-hair)" }}>
                 <td className="py-1.5 pr-3 mono">{row.obligationCode}</td>
                 <td className="py-1.5 pr-3">{row.title}<div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{row.ministryOrAgency}</div></td>
                 <td className="py-1.5 pr-3">{money(row.budgetOrDueAfn)}</td>
@@ -729,7 +729,7 @@ function Rows({ headers, rows }: { headers: string[]; rows: string[][] }) {
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={`${row[0]}-${index}`} className="border-t" style={{ borderColor: "var(--border)" }}>
+            <tr key={`${row[0]}-${index}`} className="border-t" style={{ borderColor: "var(--border-hair)" }}>
               {row.map((cell, cellIndex) => <td key={cellIndex} className="px-3 py-1.5">{cell}</td>)}
             </tr>
           ))}

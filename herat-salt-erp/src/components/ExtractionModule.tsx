@@ -165,7 +165,7 @@ export function ExtractionModule({
                     {formatNumber(z.todayExtractedMt, 1)} / {z.dailyTargetMt} {t.common.mt}
                   </strong>
                 </span>
-                <span className="mono text-indigo-400 font-semibold">{pct}%</span>
+                <span className="mono font-semibold" style={{ color: "var(--accent)" }}>{pct}%</span>
               </div>
               <div
                 className="h-1.5 w-full rounded-full overflow-hidden"
@@ -374,35 +374,26 @@ export function ExtractionModule({
 
       {/* Extraction Table */}
       <div className="surface overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+        <div className="table-wrap">
+          <table className="table-base">
             <thead>
-              <tr
-                style={{
-                  borderBottom: "1px solid var(--border-hair)",
-                  color: "var(--text-muted)",
-                }}
-              >
-                <th className="px-4 py-3 text-start font-medium">{t.extraction.zone}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.extraction.shift}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.extraction.method}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.extraction.crewLead}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.extraction.equipment}</th>
-                <th className="px-4 py-3 text-end font-medium">{t.extraction.rawTonnage}</th>
-                <th className="px-4 py-3 text-end font-medium">{t.extraction.fuelLiters}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.weighbridge.status}</th>
+              <tr>
+                <th>{t.extraction.zone}</th>
+                <th>{t.extraction.shift}</th>
+                <th>{t.extraction.method}</th>
+                <th>{t.extraction.crewLead}</th>
+                <th>{t.extraction.equipment}</th>
+                <th className="text-end">{t.extraction.rawTonnage}</th>
+                <th className="text-end">{t.extraction.fuelLiters}</th>
+                <th>{t.weighbridge.status}</th>
               </tr>
             </thead>
             <tbody>
               {extractionLogs.map((log) => (
-                <tr
-                  key={log.id}
-                  className="transition-colors hover:bg-white/[0.02]"
-                  style={{ borderBottom: "1px solid var(--border-hair)" }}
-                >
+                <tr key={log.id}>
                   <td className="px-4 py-3">
                     <span className="inline-flex items-center gap-1.5 mono font-medium">
-                      <Mountain className="h-3.5 w-3.5 text-indigo-400" />
+                      <Mountain className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
                       {log.zoneCode}
                     </span>
                   </td>
@@ -422,7 +413,7 @@ export function ExtractionModule({
                     {formatNumber(log.rawTonnageMt, 1)} {t.common.mt}
                   </td>
                   <td className="px-4 py-3 text-end mono">
-                    <span className="inline-flex items-center gap-1 text-amber-400">
+                    <span className="inline-flex items-center gap-1" style={{ color: "var(--amber)" }}>
                       <Fuel className="h-3 w-3" />
                       {log.fuelUsedL} {t.common.liters}
                     </span>
@@ -450,51 +441,35 @@ export function ExtractionModule({
       {/* Fleet Preventive Maintenance & Breakdown Downtime */}
       {fleetAssets.length > 0 && (
         <div className="surface overflow-hidden">
-          <div
-            className="px-4 py-3 flex items-center justify-between text-xs font-semibold"
-            style={{
-              borderBottom: "1px solid var(--border-hair)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            <span>Fleet Preventive Maintenance &amp; Breakdown Downtime</span>
-            <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>
-              500-hr Service Intervals
-            </span>
+          <div className="table-header-icon justify-between">
+            <span>Fleet Preventive Maintenance</span>
+            <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>500-hr Service Intervals</span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-start text-xs">
+          <div className="table-wrap">
+            <table className="table-base">
               <thead>
-                <tr
-                  style={{
-                    borderBottom: "1px solid var(--border-hair)",
-                    color: "var(--text-muted)",
-                  }}
-                >
-                  <th className="px-4 py-2.5 text-start font-medium">Asset</th>
-                  <th className="px-4 py-2.5 text-end font-medium">Engine Hrs</th>
-                  <th className="px-4 py-2.5 text-end font-medium">Next Service</th>
-                  <th className="px-4 py-2.5 text-end font-medium">Downtime (Mo)</th>
-                  <th className="px-4 py-2.5 text-start font-medium">Status</th>
-                  <th className="px-4 py-2.5 text-end font-medium">Actions</th>
+                <tr>
+                  <th>Asset</th>
+                  <th className="text-end">Engine Hrs</th>
+                  <th className="text-end">Next Service</th>
+                  <th className="text-end">Downtime (Mo)</th>
+                  <th>Status</th>
+                  <th className="text-end">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {fleetAssets.map((f) => (
-                  <tr
-                    key={f.id}
-                    style={{ borderBottom: "1px solid var(--border-hair)" }}
-                  >
-                    <td className="px-4 py-2.5">
+                  <tr key={f.id}>
+                    <td className="px-4 py-3">
                       <div className="mono font-medium">{f.assetCode}</div>
                       <div style={{ color: "var(--text-muted)" }}>{f.name}</div>
                     </td>
-                    <td className="px-4 py-2.5 text-end mono">{f.engineHours}</td>
-                    <td className="px-4 py-2.5 text-end mono">{f.nextServiceHours}</td>
-                    <td className="px-4 py-2.5 text-end mono text-amber-400">
+                    <td className="px-4 py-3 text-end mono">{f.engineHours}</td>
+                    <td className="px-4 py-3 text-end mono">{f.nextServiceHours}</td>
+                    <td className="px-4 py-3 text-end mono" style={{ color: "var(--amber)" }}>
                       {f.downtimeHoursMonth} hrs
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-4 py-3">
                       <span
                         className={
                           f.status === "OPERATIONAL"
@@ -507,7 +482,7 @@ export function ExtractionModule({
                         ● {f.status}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-end space-x-1.5">
+                    <td className="px-4 py-3 text-end space-x-1.5">
                       {perms.canCreateExtractionLog && onFleetMaintenance && (
                         <>
                           <button

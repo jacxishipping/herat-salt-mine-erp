@@ -35,7 +35,7 @@ export function AuditLogModule({ t, role, logs }: AuditLogModuleProps) {
   return (
     <div className="space-y-5 anim-enter">
       <div className="flex items-start gap-3">
-        <ShieldCheck className="h-5 w-5 text-indigo-400 shrink-0 mt-0.5" />
+        <ShieldCheck className="h-5 w-5 shrink-0 mt-0.5" style={{ color: "var(--text-muted)" }} />
         <div>
           <h2 className="text-[20px] font-semibold tracking-tight">
             {t.audit.title}
