@@ -196,162 +196,60 @@ export function ExtractionModule({
         <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.extraction.zone}
-              </span>
-              <select
-                value={zoneId}
-                onChange={(e) => setZoneId(e.target.value)}
-                className="field w-full"
-              >
+              <span className="field-label">{t.extraction.zone}</span>
+              <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="field w-full">
                 {zones.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.code} — {lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn}
-                  </option>
+                  <option key={z.id} value={z.id}>{z.code} — {lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn}</option>
                 ))}
               </select>
             </label>
-
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.extraction.shift}
-              </span>
-              <select
-                value={shiftCode}
-                onChange={(e) =>
-                  setShiftCode(e.target.value as "SHIFT_A_DAY" | "SHIFT_B_NIGHT")
-                }
-                className="field w-full"
-              >
+              <span className="field-label">{t.extraction.shift}</span>
+              <select value={shiftCode} onChange={(e) => setShiftCode(e.target.value as "SHIFT_A_DAY" | "SHIFT_B_NIGHT")} className="field w-full">
                 <option value="SHIFT_A_DAY">{t.extraction.shiftDay}</option>
                 <option value="SHIFT_B_NIGHT">{t.extraction.shiftNight}</option>
               </select>
             </label>
-
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.extraction.method}
-              </span>
-              <select
-                value={method}
-                onChange={(e) => setMethod(e.target.value as ExtractionMethod)}
-                className="field w-full"
-              >
-                {Object.entries(t.methods).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
+              <span className="field-label">{t.extraction.method}</span>
+              <select value={method} onChange={(e) => setMethod(e.target.value as ExtractionMethod)} className="field w-full">
+                {Object.entries(t.methods).map(([k, label]) => (<option key={k} value={k}>{label}</option>))}
               </select>
             </label>
-
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                Date
-              </span>
-              <input
-                type="date"
-                required
-                value={logDate}
-                onChange={(e) => setLogDate(e.target.value)}
-                className="field w-full"
-              />
+              <span className="field-label">Date</span>
+              <input type="date" required value={logDate} onChange={(e) => setLogDate(e.target.value)} className="field w-full" />
             </label>
-
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.extraction.rawTonnage}
-              </span>
-              <input
-                type="number"
-                step="0.1"
-                required
-                min={0.5}
-                value={rawTonnageMt}
-                onChange={(e) => setRawTonnageMt(e.target.value)}
-                className="field w-full mono"
-              />
+              <span className="field-label">{t.extraction.rawTonnage}</span>
+              <input type="number" step="0.1" required min={0.5} value={rawTonnageMt} onChange={(e) => setRawTonnageMt(e.target.value)} className="field w-full mono" />
             </label>
-
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.extraction.crewLead}
-              </span>
-              <input
-                required
-                value={crewLeadName}
-                onChange={(e) => setCrewLeadName(e.target.value)}
-                className="field w-full"
-                placeholder="e.g. Eng. Hamidullah"
-              />
+              <span className="field-label">{t.extraction.crewLead}</span>
+              <input required value={crewLeadName} onChange={(e) => setCrewLeadName(e.target.value)} className="field w-full" placeholder="e.g. Eng. Hamidullah" />
             </label>
-
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.extraction.equipment}
-              </span>
-              <select
-                value={equipmentCode}
-                onChange={(e) => setEquipmentCode(e.target.value)}
-                className="field w-full"
-              >
-                {(fleetAssets.length > 0 ? fleetAssets.map((asset) => asset.assetCode) : FLEET_ASSETS).map((asset) => (
-                  <option key={asset} value={asset}>
-                    {asset}
-                  </option>
-                ))}
+              <span className="field-label">{t.extraction.equipment}</span>
+              <select value={equipmentCode} onChange={(e) => setEquipmentCode(e.target.value)} className="field w-full">
+                {(fleetAssets.length > 0 ? fleetAssets.map((asset) => asset.assetCode) : FLEET_ASSETS).map((asset) => (<option key={asset} value={asset}>{asset}</option>))}
               </select>
             </label>
-
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.extraction.fuelLiters}
-              </span>
-              <input
-                type="number"
-                required
-                min={0}
-                value={fuelUsedL}
-                onChange={(e) => setFuelUsedL(e.target.value)}
-                className="field w-full mono"
-              />
+              <span className="field-label">{t.extraction.fuelLiters}</span>
+              <input type="number" required min={0} value={fuelUsedL} onChange={(e) => setFuelUsedL(e.target.value)} className="field w-full mono" />
             </label>
-
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.extraction.engineHours} / {t.extraction.moisturePct}
-              </span>
+              <span className="field-label">{t.extraction.engineHours} / {t.extraction.moisturePct}</span>
               <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  value={engineHoursDelta}
-                  onChange={(e) => setEngineHoursDelta(e.target.value)}
-                  className="field w-full mono"
-                />
-                <input
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  value={moisturePct}
-                  onChange={(e) => setMoisturePct(e.target.value)}
-                  className="field w-full mono"
-                />
+                <input type="number" step="0.5" min={0} value={engineHoursDelta} onChange={(e) => setEngineHoursDelta(e.target.value)} className="field w-full mono" />
+                <input type="number" step="0.1" min={0} value={moisturePct} onChange={(e) => setMoisturePct(e.target.value)} className="field w-full mono" />
               </div>
             </label>
           </div>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-              {t.extraction.notes}
-            </span>
-            <input
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="field w-full"
-              placeholder="Bench seam quality, dust check, or maintenance note..."
-            />
+            <span className="field-label">{t.extraction.notes}</span>
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} className="field w-full" placeholder="Bench seam quality, dust check, or maintenance note..." />
           </label>
 
           <div
@@ -419,17 +317,8 @@ export function ExtractionModule({
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={
-                        log.syncState === "SYNCED"
-                          ? "text-emerald-400"
-                          : "text-amber-400"
-                      }
-                    >
-                      ●{" "}
-                      {log.syncState === "SYNCED"
-                        ? t.common.synced
-                        : t.common.pending}
+                    <span className={log.syncState === "SYNCED" ? "status-dot green" : "status-dot amber"}>
+                      {log.syncState === "SYNCED" ? t.common.synced : t.common.pending}
                     </span>
                   </td>
                 </tr>
