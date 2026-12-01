@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import { AsyncButton, AsyncForm } from "@/components/AsyncForm";
 import { Fuel, Mountain, Plus } from "lucide-react";
 import {
   ExtractionLog,
@@ -13,6 +14,7 @@ import {
 import { TranslationDict } from "@/lib/i18n";
 import { formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
+import { UI_TEXT } from "@/lib/ui-text";
 
 interface ExtractionModuleProps {
   t: TranslationDict;
@@ -72,6 +74,7 @@ export function ExtractionModule({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const selectedZone = zones.find((z) => z.id === zoneId) || zones[0];
+    if (!selectedZone) throw new Error(UI_TEXT[lang].noZones);
     await onCreateExtraction({
       clientSyncId: crypto.randomUUID(),
       zoneId: selectedZone.id,
@@ -168,7 +171,7 @@ export function ExtractionModule({
 
       {/* New Extraction Form */}
       {showForm && perms.canCreateExtractionLog && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
+        <AsyncForm onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <label className="block space-y-1.5">
               <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
@@ -344,7 +347,7 @@ export function ExtractionModule({
               {t.extraction.submitLog}
             </button>
           </div>
-        </form>
+        </AsyncForm>
       )}
 
       {/* Extraction Table */}
@@ -485,7 +488,7 @@ export function ExtractionModule({
                     <td className="px-4 py-2.5 text-end space-x-1.5">
                       {perms.canCreateExtractionLog && onFleetMaintenance && (
                         <>
-                          <button
+                          <AsyncButton
                             onClick={() =>
                               onFleetMaintenance(
                                 f.id,
@@ -497,8 +500,8 @@ export function ExtractionModule({
                             className="btn py-1 px-2 text-[11px]"
                           >
                             Complete Service
-                          </button>
-                          <button
+                          </AsyncButton>
+                          <AsyncButton
                             onClick={() =>
                               onFleetMaintenance(
                                 f.id,
@@ -510,7 +513,7 @@ export function ExtractionModule({
                             className="btn btn-danger py-1 px-2 text-[11px]"
                           >
                             +2.5h Breakdown
-                          </button>
+                          </AsyncButton>
                         </>
                       )}
                     </td>

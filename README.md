@@ -57,6 +57,14 @@ All 23 web tables share search, stable three-state sorting, per-column text/numb
 
 CSV and Excel export include all matching records across pages, or the selected records when a selection exists. Hidden columns and action buttons are excluded. Numeric values retain their underlying precision, and CSV text is escaped to prevent spreadsheet formulas. The former 40- and 80-record display cutoffs have been removed; all loaded records remain searchable and available through pagination. Table controls operate on the data already authorized for the current operator.
 
+## Web navigation and feedback
+
+The web sidebar is searchable and becomes a compact modal drawer below 901px. Each module has a shareable fragment URL (for example `#processing` or `#hr_hse`); reload and browser Back/Forward retain the selected module. Navigation, shared form feedback, and connection labels support English, Dari, Pashto, and RTL. Theme preference is retained in the browser.
+
+Forms preserve entered values after a rejected save, announce inline errors, focus invalid fields, and block duplicate submissions while saving. Sign-in and waybill dialogs use native modal focus containment, Escape handling, and focus restoration. Record-loading and synchronization failures remain visible with retry controls. The site indicator checks `/api/v1/health` every 30 seconds and distinguishes a connected database, local server storage, degraded synchronization, unreachable server, browser offline, and explicit offline simulation.
+
+Dashboard daily totals and the seven-day series are derived from dated extraction logs, processing output, and active outbound tickets using **Asia/Kabul** calendar days. Voided, inbound, future, and out-of-period ticket records do not inflate daily dispatch or revenue. The 60-minute processing total is calculated from batch timestamps; no synthetic throughput curve is displayed. An empty period is labeled, and the chart includes an accessible data table. Hardware connection is reported as unmonitored rather than assumed online.
+
 ## Persistence and synchronization
 
 Financial operations commit their related PostgreSQL records together before publishing local balances. Warehouse processing consumes industrial raw salt in the selected warehouse and credits only the actual output grade. Transfers update both stock balances and the transfer record in one transaction. Background mirroring does not overwrite existing database stock or customer receivable balances.

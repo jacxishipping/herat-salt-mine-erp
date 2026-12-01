@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import { AsyncButton, AsyncForm } from "@/components/AsyncForm";
 import { HardHat, Plus, ShieldAlert, Users } from "lucide-react";
 import {
   AttendanceRecord,
@@ -100,7 +101,7 @@ export function HrHseModule({
 
       {/* Log HSE Form */}
       {showHseForm && perms.canLogHse && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
+        <AsyncForm onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <label className="block space-y-1.5">
               <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
@@ -194,7 +195,7 @@ export function HrHseModule({
               {t2.hrHse.submitIncident}
             </button>
           </div>
-        </form>
+        </AsyncForm>
       )}
 
       {/* Workforce Payroll Summary */}
@@ -332,7 +333,7 @@ export function HrHseModule({
               Biometric / Tazkira RFID Shift Attendance (Offline-Ready)
             </span>
             {onCheckInAttendance && payrollRecords[0] && (
-              <button
+              <AsyncButton
                 onClick={() =>
                   onCheckInAttendance({
                     clientSyncId: crypto.randomUUID(),
@@ -347,7 +348,7 @@ export function HrHseModule({
                 className="btn py-1 px-2.5 text-[11px]"
               >
                 + Log Biometric Check-In
-              </button>
+              </AsyncButton>
             )}
           </div>
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
@@ -373,7 +374,7 @@ export function HrHseModule({
               PPE Issuance &amp; Dust Compliance Log
             </span>
             {perms.canLogHse && onIssuePpe && payrollRecords[1] && (
-              <button
+              <AsyncButton
                 onClick={() =>
                   onIssuePpe({
                     employeeCode: payrollRecords[1].employeeCode,
@@ -385,7 +386,7 @@ export function HrHseModule({
                 className="btn py-1 px-2.5 text-[11px]"
               >
                 + Issue PPE Kit
-              </button>
+              </AsyncButton>
             )}
           </div>
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>

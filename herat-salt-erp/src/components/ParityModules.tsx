@@ -3,6 +3,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import { AsyncButton, AsyncForm } from "@/components/AsyncForm";
 import {
   ConsumableItem,
   CustomerAccount,
@@ -135,7 +136,7 @@ export function LaborDesk({
         Register a laborer
       </h3>
       {canPayroll ? (
-        <form
+        <AsyncForm
           className="grid grid-cols-1 md:grid-cols-6 gap-3"
           onSubmit={async (event) => {
             event.preventDefault();
@@ -144,8 +145,6 @@ export function LaborDesk({
               await onRun("labor", { fullName, roleTitle, siteZone, dailyWageAfn: Number(dailyWageAfn), daysWorked: Number(daysWorked), tonBonusAfn: Number(tonBonusAfn), tazkiraNo });
               setFullName("");
               setTazkiraNo("");
-            } catch {
-              /* The shell shows the message. */
             } finally {
               setBusy(false);
             }
@@ -162,14 +161,14 @@ export function LaborDesk({
           <Field label="Ton bonus AFN" value={tonBonusAfn} onChange={setTonBonusAfn} type="number" />
           <Field label="Tazkira" value={tazkiraNo} onChange={setTazkiraNo} />
           <button className="btn btn-primary self-end" disabled={busy}>Add laborer</button>
-        </form>
+        </AsyncForm>
       ) : (
         <p className="text-xs" style={{ color: "var(--text-secondary)" }}>Payroll access is required to register a worker.</p>
       )}
       {canFinance ? (
-        <button className="btn" disabled={busy || unpaid.length === 0} onClick={async () => { setBusy(true); try { await onRun("pay-all", {}); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>
+        <AsyncButton className="btn" disabled={busy || unpaid.length === 0} onClick={async () => { setBusy(true); try { await onRun("pay-all", {}); } finally { setBusy(false); } }}>
           Pay all unpaid salaries ({unpaid.length})
-        </button>
+        </AsyncButton>
       ) : null}
       <div className="overflow-auto">
         <DataTable tableId="labor-payments" name="Labor and salary payments" numericColumns={[1, 2]} actionColumns={[4]} className="w-full text-xs">
@@ -192,8 +191,8 @@ export function LaborDesk({
                 <td className="py-1.5 text-right space-x-1">
                   {canFinance && row.salaryStatus !== "PAID" ? (
                     <>
-                      <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("advance", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Advance 2,000</button>
-                      <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("pay-salary", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Pay</button>
+                      <AsyncButton className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("advance", { employeeCode: row.employeeCode }); } finally { setBusy(false); } }}>Advance 2,000</AsyncButton>
+                      <AsyncButton className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("pay-salary", { employeeCode: row.employeeCode }); } finally { setBusy(false); } }}>Pay</AsyncButton>
                     </>
                   ) : null}
                 </td>
@@ -387,8 +386,8 @@ function StoresPage({ canInventory, consumables, onRun }: ParityProps) {
                 <td className="py-1.5 text-right space-x-1">
                   {canInventory ? (
                     <>
-                      <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "restock" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Restock</button>
-                      <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "issue" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Issue</button>
+                      <AsyncButton className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "restock" }); } finally { setBusy(false); } }}>Restock</AsyncButton>
+                      <AsyncButton className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "issue" }); } finally { setBusy(false); } }}>Issue</AsyncButton>
                     </>
                   ) : null}
                 </td>
@@ -445,7 +444,7 @@ function ExportsPage({ canExport, customers, tickets = [], exportShipments, onRu
                 <td className="py-1.5 pr-3">{row.status}</td>
                 <td className="py-1.5 text-right">
                   {canExport && row.status !== "DELIVERED" ? (
-                    <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("export-advance", { shipmentCode: row.shipmentCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Advance</button>
+                    <AsyncButton className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("export-advance", { shipmentCode: row.shipmentCode }); } finally { setBusy(false); } }}>Advance</AsyncButton>
                   ) : null}
                 </td>
               </tr>
@@ -636,7 +635,7 @@ function ObligationsPage({ canFinance, glAccounts, governmentObligations, onRun 
                       <select className="field text-xs" value={paymentAccountCode} onChange={(event) => setAccount(event.target.value)}>
                         {(payAccounts.length ? payAccounts : ["1000"]).map((code) => <option key={code}>{code}</option>)}
                       </select>
-                      <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("gov-pay", { obligationCode: row.obligationCode, amountAfn: Number(amountAfn), paymentAccountCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Record spend</button>
+                      <AsyncButton className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("gov-pay", { obligationCode: row.obligationCode, amountAfn: Number(amountAfn), paymentAccountCode }); } finally { setBusy(false); } }}>Record spend</AsyncButton>
                     </span>
                   ) : null}
                 </td>
@@ -662,25 +661,16 @@ function Page({ title, subtitle, children }: { title: string; subtitle: string; 
 }
 
 function Form({ children, onSubmit }: { children: React.ReactNode; onSubmit: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
   return (
-    <form
+    <AsyncForm
       className="surface p-4 grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-3"
       onSubmit={async (event) => {
         event.preventDefault();
-        setBusy(true);
-        try {
-          await onSubmit();
-        } catch {
-          /* The shell shows the message. */
-        } finally {
-          setBusy(false);
-        }
+        await onSubmit();
       }}
     >
       {children}
-      {busy ? <span className="text-[11px] self-end" style={{ color: "var(--text-muted)" }}>Saving…</span> : null}
-    </form>
+    </AsyncForm>
   );
 }
 

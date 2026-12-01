@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DataTableLocale } from "@/components/DataTable";
 import {
   BarChart3,
@@ -14,6 +14,7 @@ import {
   Landmark,
   LayoutDashboard,
   Moon,
+  Menu,
   Mountain,
   Package,
   Receipt,
@@ -25,6 +26,7 @@ import {
   TestTube2,
   Truck,
   Users,
+  X,
 } from "lucide-react";
 import {
   AppSettings,
@@ -34,7 +36,6 @@ import {
   ConsumableItem,
   CustomerAccount,
   DEFAULT_APP_SETTINGS,
-  DailyProductionPoint,
   EmployeePayrollRecord,
   ExportShipment,
   ExtractionLog,
@@ -83,26 +84,14 @@ import { isParityTab, LaborDesk, ParityPage } from "./ParityModules";
 import { HrHseModule } from "./HrHseModule";
 import { AuditLogModule } from "./AuditLogModule";
 import { LoginModal } from "./LoginModal";
+import { Dialog } from "@/components/Dialog";
+import { UiLanguage } from "@/components/AsyncForm";
+import { UI_TEXT } from "@/lib/ui-text";
+import { normalizeTableText } from "@/lib/data-table";
+import { tabFromHash, type ActiveTab } from "@/lib/navigation";
+import { clientFetch, responseError } from "@/lib/client-request";
 
-type ActiveTab =
-  | "dashboard"
-  | "weighbridge"
-  | "extraction"
-  | "processing"
-  | "finance"
-  | "sales"
-  | "customers"
-  | "qc"
-  | "stores"
-  | "exports"
-  | "accounting"
-  | "expenses"
-  | "suppliers"
-  | "obligations"
-  | "reports"
-  | "settings"
-  | "hr_hse"
-  | "audit";
+const NavigationSearch = createContext("");
 
 export function ErpShell() {
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
@@ -124,7 +113,7 @@ function ErpClientShell() {
       return null;
     }
   });
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setTheme] = useState<"dark" | "light">(() => localStorage.getItem("herat-erp-theme") === "light" ? "light" : "dark");
   const [lang, setLang] = useState<LangCode>(() => {
     const saved = localStorage.getItem("herat-erp-language");
     return saved === "fa" || saved === "ps" ? saved : "en";
@@ -134,10 +123,20 @@ function ErpClientShell() {
   const [jwtToken, setJwtToken] = useState<string | null>(savedSession?.token ?? null);
   const [operatorLabel, setOperatorLabel] = useState<string | null>(savedSession?.fullName ?? null);
   const [showLogin, setShowLogin] = useState(!savedSession);
-  const sessionReady = true;
-
-  const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => tabFromHash(window.location.hash));
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [navigationQuery, setNavigationQuery] = useState("");
+  const mainRef = useRef<HTMLElement>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [operationError, setOperationError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<string | null>(null);
+  const [connection, setConnection] = useState<"checking" | "connected" | "local" | "degraded" | "unreachable">("checking");
+  const loadSequence = useRef(0);
 
   const [isOfflineSimulated, setIsOfflineSimulated] = useState(false);
   const [isBrowserOnline, setIsBrowserOnline] = useState(() => navigator.onLine);
@@ -150,7 +149,6 @@ function ErpClientShell() {
   const [extractionLogs, setExtractionLogs] = useState<ExtractionLog[]>([]);
   const [tickets, setTickets] = useState<WeighbridgeTicket[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-  const [weeklySeries, setWeeklySeries] = useState<DailyProductionPoint[]>([]);
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [warehouseStock, setWarehouseStock] = useState<WarehouseStockItem[]>([]);
@@ -178,6 +176,7 @@ function ErpClientShell() {
 
   const t = TRANSLATIONS[lang];
   const t2 = PHASE2_TRANSLATIONS[lang];
+  const ui = UI_TEXT[lang];
   const effectiveOnline = isBrowserOnline && !isOfflineSimulated;
 
   const authHeaders = useCallback((): Record<string, string> => {
@@ -189,6 +188,9 @@ function ErpClientShell() {
   const persistSession = useCallback(
     (auth: { token: string; role: UserRole; fullName: string }) => {
       sessionStorage.setItem("herat-erp-session", JSON.stringify(auth));
+      setHasLoaded(false);
+      setLoadError(null);
+      setOperationError(null);
       setJwtToken(auth.token);
       setRole(auth.role);
       setOperatorLabel(auth.fullName);
@@ -203,9 +205,54 @@ function ErpClientShell() {
   }, []);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
     setToastMsg(msg);
-    setTimeout(() => setToastMsg((curr) => (curr === msg ? null : curr)), 2400);
+    toastTimer.current = setTimeout(() => setToastMsg(null), 5000);
   }, []);
+
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  useEffect(() => {
+    const navigate = () => {
+      setActiveTab(tabFromHash(window.location.hash));
+      setDrawerOpen(false);
+      requestAnimationFrame(() => mainRef.current?.focus());
+    };
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 901px)");
+    const close = () => { if (media.matches) setDrawerOpen(false); };
+    media.addEventListener("change", close);
+    return () => media.removeEventListener("change", close);
+  }, []);
+
+  useEffect(() => {
+    document.title = `${navTitle(activeTab, lang)} | Herat Salt ERP`;
+  }, [activeTab, lang]);
+
+  useEffect(() => {
+    if (!effectiveOnline) return;
+    let cancelled = false;
+    let inFlight = false;
+    const check = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const response = await clientFetch("/api/v1/health", { cache: "no-store" });
+        if (!response.ok) throw new Error(`Health check failed (${response.status})`);
+        const health = await response.json();
+        if (!cancelled) setConnection(health.status !== "OK" || health.database?.error ? "degraded" : health.database?.connected ? "connected" : "local");
+      } catch {
+        if (!cancelled) setConnection("unreachable");
+      } finally { inFlight = false; }
+    };
+    const initial = setTimeout(() => { setConnection("checking"); void check(); }, 0);
+    const interval = setInterval(check, 30_000);
+    return () => { cancelled = true; clearTimeout(initial); clearInterval(interval); };
+  }, [effectiveOnline]);
 
   useEffect(() => {
     document.documentElement.dir = t.dir;
@@ -219,37 +266,44 @@ function ErpClientShell() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("herat-erp-theme", theme);
   }, [theme]);
 
   const loadErpState = useCallback(async () => {
-    const pending = await getPendingQueue();
-    setPendingCount(
-      pending.tickets.length +
-        pending.extractions.length +
-        pending.attendance.length +
-        pending.hse.length
-    );
+    const sequence = ++loadSequence.current;
     if (!jwtToken) return;
-
+    setIsLoading(true);
     try {
-      const res = await fetch("/api/v1/erp/state", {
+      const pending = await getPendingQueue();
+      if (sequence !== loadSequence.current) return;
+      setPendingCount(
+        pending.tickets.length +
+          pending.extractions.length +
+          pending.attendance.length +
+          pending.hse.length
+      );
+      if (!effectiveOnline) throw new Error(ui.offline);
+      const res = await clientFetch("/api/v1/erp/state", {
         cache: "no-store",
         headers: { Authorization: `Bearer ${jwtToken}` },
       });
+      if (sequence !== loadSequence.current) return;
       if (res.status === 401) {
         sessionStorage.removeItem("herat-erp-session");
         setJwtToken(null);
         setRole(null);
         setOperatorLabel(null);
         setShowLogin(true);
+        setHasLoaded(false);
+        setLoadError(ui.expired);
         return;
       }
-      if (!res.ok) throw new Error("Failed to fetch ERP state");
+      if (!res.ok) throw new Error(await responseError(res, lang));
       const data = await res.json();
+      if (sequence !== loadSequence.current) return;
       setUsdToAfn(data.usdToAfn);
       setZones(data.zones || []);
       setFleetAssets(data.fleetAssets || []);
-      setWeeklySeries(data.weeklySeries || []);
       setAuditLogs(data.auditLogs || []);
       setWarehouses(data.warehouses || []);
       setWarehouseStock(data.warehouseStock || []);
@@ -276,10 +330,15 @@ function ErpClientShell() {
       setExtractionLogs([...pending.extractions, ...(data.extractionLogs || [])]);
       setAttendanceRecords([...pending.attendance, ...(data.attendanceRecords || [])]);
       setHseIncidents([...pending.hse, ...(data.hseIncidents || [])]);
-    } catch {
-      // Offline fallback
+      setHasLoaded(true);
+      setLoadedAt(new Date().toISOString());
+      setLoadError(null);
+    } catch (error) {
+      if (sequence === loadSequence.current) setLoadError(`${ui.loadFailed} ${error instanceof Error ? error.message : ""}`);
+    } finally {
+      if (sequence === loadSequence.current) setIsLoading(false);
     }
-  }, [jwtToken]);
+  }, [jwtToken, effectiveOnline, lang, ui]);
 
   useEffect(() => {
     const onOnline = () => setIsBrowserOnline(true);
@@ -291,12 +350,14 @@ function ErpClientShell() {
       clearTimeout(initialLoad);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      loadSequence.current += 1;
     };
   }, [loadErpState]);
 
   const handleSyncQueue = useCallback(async () => {
     if (!effectiveOnline || !jwtToken || syncInFlight.current) return;
     syncInFlight.current = true;
+    setSyncError(null);
     try {
       const pending = await getPendingQueue();
       const total =
@@ -310,7 +371,7 @@ function ErpClientShell() {
       }
 
       setIsSyncing(true);
-      const res = await fetch("/api/v1/sync/batch", {
+      const res = await clientFetch("/api/v1/sync/batch", {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({
@@ -333,12 +394,12 @@ function ErpClientShell() {
       const synced = result.syncedTicketSyncIds.length + result.syncedExtractionSyncIds.length + result.syncedAttendanceSyncIds.length + result.syncedHseSyncIds.length;
       showToast(`Reconciled ${synced} offline record(s)${result.skipped.length ? "; some records need a different role" : ""}`);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Offline synchronization failed. Records remain queued.");
+      setSyncError(error instanceof Error ? error.message : ui.syncFailed);
     } finally {
       syncInFlight.current = false;
       setIsSyncing(false);
     }
-  }, [effectiveOnline, jwtToken, role, authHeaders, loadErpState, showToast]);
+  }, [effectiveOnline, jwtToken, role, authHeaders, loadErpState, showToast, ui]);
 
   useEffect(() => {
     if (effectiveOnline && pendingCount > 0) {
@@ -352,7 +413,7 @@ function ErpClientShell() {
   }, [effectiveOnline, pendingCount, handleSyncQueue]);
 
   const loadSettings = useCallback(async () => {
-    const res = await fetch("/api/v1/settings", { headers: authHeaders(), cache: "no-store" });
+    const res = await clientFetch("/api/v1/settings", { headers: authHeaders(), cache: "no-store" });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Failed to load settings");
     return data;
@@ -386,7 +447,7 @@ function ErpClientShell() {
       return;
     }
 
-    const res = await fetch("/api/v1/weighbridge/tickets", {
+    const res = await clientFetch("/api/v1/weighbridge/tickets", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ ticket: input, actorRole: role }),
@@ -402,7 +463,7 @@ function ErpClientShell() {
     action: "REQUEST" | "APPROVE",
     reason: string
   ) {
-    const res = await fetch(`/api/v1/weighbridge/tickets/${ticketId}/void`, {
+    const res = await clientFetch(`/api/v1/weighbridge/tickets/${ticketId}/void`, {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({
@@ -434,15 +495,14 @@ function ErpClientShell() {
       return;
     }
 
-    const res = await fetch("/api/v1/extraction-logs", {
+    const res = await clientFetch("/api/v1/extraction-logs", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ log: input, actorRole: role }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast("Shift extraction log recorded");
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast("Shift extraction log recorded");
   }
 
   async function handleFleetMaintenance(
@@ -451,7 +511,7 @@ function ErpClientShell() {
     downtimeDeltaHrs: number,
     note: string
   ) {
-    const res = await fetch("/api/v1/fleet", {
+    const res = await clientFetch("/api/v1/fleet", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({
@@ -463,30 +523,28 @@ function ErpClientShell() {
         actorName: operatorLabel || "Operator",
       }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast(`Fleet updated: ${action}`);
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast(`Fleet updated: ${action}`);
   }
 
   async function handleCreateBatch(
     batch: Omit<ProcessingBatch, "id" | "batchCode" | "shrinkageMt" | "processedAt">
   ) {
-    const res = await fetch("/api/v1/processing", {
+    const res = await clientFetch("/api/v1/processing", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ batch, actorRole: role }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast("Processing batch recorded & stockpile updated");
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast("Processing batch recorded & stockpile updated");
   }
 
   async function handleCreateTransfer(
     transfer: Omit<InventoryTransfer, "id" | "transferCode" | "createdAt" | "recordedBy">
   ) {
-    const res = await fetch("/api/v1/inventory/transfer", {
+    const res = await clientFetch("/api/v1/inventory/transfer", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({
@@ -495,31 +553,29 @@ function ErpClientShell() {
         actorName: operatorLabel || "Operator",
       }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast("Inventory transfer / shrinkage recorded");
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast("Inventory transfer / shrinkage recorded");
   }
 
   async function handleCreateFinancialEntry(
     entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt">
   ) {
-    const res = await fetch("/api/v1/finance", {
+    const res = await clientFetch("/api/v1/finance", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ entry, actorRole: role }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast("Settlement posted to financial ledger");
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast("Settlement posted to financial ledger");
   }
 
   async function handleUpdateRoyaltyStatus(
     royaltyId: string,
     status: "FILED" | "PAID"
   ) {
-    const res = await fetch("/api/v1/finance", {
+    const res = await clientFetch("/api/v1/finance", {
       method: "PATCH",
       headers: authHeaders(),
       body: JSON.stringify({
@@ -529,17 +585,16 @@ function ErpClientShell() {
         actorRole: role,
       }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast(`MoMP Royalty marked ${status}`);
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast(`MoMP Royalty marked ${status}`);
   }
 
   async function handleRecordInvoicePayment(
     invoiceId: string,
     paymentAfn: number
   ) {
-    const res = await fetch("/api/v1/contracts", {
+    const res = await clientFetch("/api/v1/contracts", {
       method: "PATCH",
       headers: authHeaders(),
       body: JSON.stringify({
@@ -549,10 +604,9 @@ function ErpClientShell() {
         actorRole: role,
       }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast("Invoice balance settled");
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast("Invoice balance settled");
   }
 
   async function handleCreateHseIncident(
@@ -573,15 +627,14 @@ function ErpClientShell() {
       return;
     }
 
-    const res = await fetch("/api/v1/hse", {
+    const res = await clientFetch("/api/v1/hse", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ incident, actorRole: role }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast("HSE safety report logged");
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast("HSE safety report logged");
   }
 
   async function handleCheckInAttendance(
@@ -600,19 +653,18 @@ function ErpClientShell() {
       return;
     }
 
-    const res = await fetch("/api/v1/attendance", {
+    const res = await clientFetch("/api/v1/attendance", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ attendance: rec, actorRole: role }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast("Biometric attendance logged");
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast("Biometric attendance logged");
   }
 
   async function handleIssuePpe(rec: Omit<PpeIssuance, "id" | "inspector">) {
-    const res = await fetch("/api/v1/attendance", {
+    const res = await clientFetch("/api/v1/attendance", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({
@@ -621,10 +673,9 @@ function ErpClientShell() {
         actorName: operatorLabel || "Operator",
       }),
     });
-    if (res.ok) {
-      await loadErpState();
-      showToast("PPE kit issuance recorded");
-    }
+    if (!res.ok) throw new Error(await responseError(res, lang));
+    await loadErpState();
+    showToast("PPE kit issuance recorded");
   }
 
   function handleExportWorkbook() {
@@ -641,18 +692,23 @@ function ErpClientShell() {
   }
 
   async function runOperation(action: string, body: Record<string, unknown>) {
-    const res = await fetch("/api/v1/operations", {
+    setOperationError(null);
+    try {
+    const res = await clientFetch("/api/v1/operations", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ action, ...body }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      showToast(data.error || "Save failed");
       throw new Error(data.error || "Save failed");
     }
     showToast(data.message || "Saved");
     await loadErpState();
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : ui.saveFailed);
+      throw error;
+    }
   }
 
   const perms = role ? ROLE_PERMISSIONS[role] : null;
@@ -677,12 +733,10 @@ function ErpClientShell() {
     audit: t.nav.auditLogs,
   };
   const activeLabel = navLabel[activeTab];
+  const matchesNavigation = (Object.keys(navLabel) as ActiveTab[]).some((tab) => matchesNav(navigationQuery, `${navLabel[tab]} ${tab}`));
+  const statusLabel = !isBrowserOnline ? ui.offline : isOfflineSimulated ? ui.simulated : ui[connection];
 
-  return (
-    <DataTableLocale.Provider value={lang}>
-    <div className="erp-shell">
-      {/* AI Bridge UI Sidebar */}
-      <aside className="erp-sidebar no-print">
+  const sidebarContent = <NavigationSearch.Provider value={navigationQuery}>
         <div className="flex items-center gap-2.5 px-2 mb-5">
           <div
             className="w-7 h-7 rounded-lg flex items-center justify-center text-white font-semibold text-xs shrink-0"
@@ -690,6 +744,7 @@ function ErpClientShell() {
           >
             HS
           </div>
+
           <div className="min-w-0">
             <div className="font-semibold text-[13px] leading-tight truncate">
               {t.brandName}
@@ -703,52 +758,58 @@ function ErpClientShell() {
           </div>
         </div>
 
+        <label className="navigation-search">
+          <span className="sr-only">{ui.searchNavigation}</span>
+          <input type="search" className="field w-full" placeholder={ui.searchNavigation} value={navigationQuery} onChange={(event) => setNavigationQuery(event.target.value)} />
+        </label>
+        {!matchesNavigation && <p className="text-sm px-2 py-3" role="status">{ui.noNavigation}</p>}
+
         <div
           className="text-[10.5px] font-medium uppercase tracking-wider px-2.5 mb-1"
           style={{ color: "var(--text-muted)" }}
         >
-          Operations
+          {ui.operations}
         </div>
-        <nav className="flex flex-col gap-0.5 mb-3">
+        <nav aria-label={ui.operations} className="flex flex-col gap-0.5 mb-3">
           <NavBtn
             active={activeTab === "dashboard"}
-            onClick={() => setActiveTab("dashboard")}
+            href="#dashboard"
             icon={<LayoutDashboard className="h-3.5 w-3.5" />}
             label={t.nav.dashboard}
           />
           <NavBtn
             active={activeTab === "weighbridge"}
-            onClick={() => setActiveTab("weighbridge")}
+            href="#weighbridge"
             icon={<Scale className="h-3.5 w-3.5" />}
             label={t.nav.weighbridge}
           />
           <NavBtn
             active={activeTab === "extraction"}
-            onClick={() => setActiveTab("extraction")}
+            href="#extraction"
             icon={<Mountain className="h-3.5 w-3.5" />}
             label={t.nav.extraction}
           />
           <NavBtn
             active={activeTab === "processing"}
-            onClick={() => setActiveTab("processing")}
+            href="#processing"
             icon={<Factory className="h-3.5 w-3.5" />}
             label={t.nav.processing}
           />
           <NavBtn
             active={activeTab === "qc"}
-            onClick={() => setActiveTab("qc")}
+            href="#qc"
             icon={<TestTube2 className="h-3.5 w-3.5" />}
             label={t.nav.qc}
           />
           <NavBtn
             active={activeTab === "stores"}
-            onClick={() => setActiveTab("stores")}
+            href="#stores"
             icon={<Package className="h-3.5 w-3.5" />}
             label={t.nav.stores}
           />
           <NavBtn
             active={activeTab === "exports"}
-            onClick={() => setActiveTab("exports")}
+            href="#exports"
             icon={<Truck className="h-3.5 w-3.5" />}
             label={t.nav.exports}
           />
@@ -758,72 +819,72 @@ function ErpClientShell() {
           className="text-[10.5px] font-medium uppercase tracking-wider px-2.5 mb-1"
           style={{ color: "var(--text-muted)" }}
         >
-          Finance &amp; Governance
+          {ui.governance}
         </div>
-        <nav className="flex flex-col gap-0.5 mb-4">
+        <nav aria-label={ui.governance} className="flex flex-col gap-0.5 mb-4">
           <NavBtn
             active={activeTab === "finance"}
-            onClick={() => setActiveTab("finance")}
+            href="#finance"
             icon={<Landmark className="h-3.5 w-3.5" />}
             label={t.nav.finance}
           />
           <NavBtn
             active={activeTab === "sales"}
-            onClick={() => setActiveTab("sales")}
+            href="#sales"
             icon={<ClipboardList className="h-3.5 w-3.5" />}
             label={t.nav.sales}
           />
           <NavBtn
             active={activeTab === "customers"}
-            onClick={() => setActiveTab("customers")}
+            href="#customers"
             icon={<Users className="h-3.5 w-3.5" />}
             label={t.nav.customers}
           />
           <NavBtn
             active={activeTab === "accounting"}
-            onClick={() => setActiveTab("accounting")}
+            href="#accounting"
             icon={<BookOpen className="h-3.5 w-3.5" />}
             label={t.nav.accounting}
           />
           <NavBtn
             active={activeTab === "expenses"}
-            onClick={() => setActiveTab("expenses")}
+            href="#expenses"
             icon={<Receipt className="h-3.5 w-3.5" />}
             label={t.nav.expenses}
           />
           <NavBtn
             active={activeTab === "suppliers"}
-            onClick={() => setActiveTab("suppliers")}
+            href="#suppliers"
             icon={<Handshake className="h-3.5 w-3.5" />}
             label={t.nav.suppliers}
           />
           <NavBtn
             active={activeTab === "obligations"}
-            onClick={() => setActiveTab("obligations")}
+            href="#obligations"
             icon={<Building2 className="h-3.5 w-3.5" />}
             label={t.nav.obligations}
           />
           <NavBtn
             active={activeTab === "reports"}
-            onClick={() => setActiveTab("reports")}
+            href="#reports"
             icon={<BarChart3 className="h-3.5 w-3.5" />}
             label={t.nav.reports}
           />
           <NavBtn
             active={activeTab === "settings"}
-            onClick={() => setActiveTab("settings")}
+            href="#settings"
             icon={<Settings className="h-3.5 w-3.5" />}
             label={t.nav.settings}
           />
           <NavBtn
             active={activeTab === "hr_hse"}
-            onClick={() => setActiveTab("hr_hse")}
+            href="#hr_hse"
             icon={<HardHat className="h-3.5 w-3.5" />}
             label={t.nav.hrHse}
           />
           <NavBtn
             active={activeTab === "audit"}
-            onClick={() => setActiveTab("audit")}
+            href="#audit"
             icon={<ShieldCheck className="h-3.5 w-3.5" />}
             label={t.nav.auditLogs}
           />
@@ -832,19 +893,19 @@ function ErpClientShell() {
         {/* Control Link Status Card */}
         <div className="mt-auto pt-2 space-y-2.5">
           <button
-            onClick={() => setShowLogin(true)}
+            onClick={() => { setDrawerOpen(false); setShowLogin(true); }}
             className="btn w-full justify-center text-xs"
           >
             <KeyRound className="h-3.5 w-3.5 text-indigo-400" />
-            {jwtToken ? `JWT: ${operatorLabel}` : "Operator JWT Sign-In"}
+            {jwtToken ? operatorLabel : ui.signIn}
           </button>
 
           <div className="surface p-3 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                Site Sync Link
+                {ui.syncLink}
               </span>
-              {effectiveOnline ? (
+              {effectiveOnline && connection === "connected" ? (
                 <span className="pulse-dot" />
               ) : (
                 <span className="w-2 h-2 rounded-full bg-amber-400" />
@@ -852,10 +913,10 @@ function ErpClientShell() {
             </div>
             <div
               className={`text-xs font-semibold ${
-                effectiveOnline ? "text-emerald-400" : "text-amber-400"
+                effectiveOnline && connection === "connected" ? "text-emerald-400" : "text-amber-400"
               }`}
             >
-              {effectiveOnline ? t.topbar.online : t.topbar.offlineSite}
+              {statusLabel}
             </div>
             <div
               className="flex items-center justify-between pt-2 text-[11px]"
@@ -867,19 +928,35 @@ function ErpClientShell() {
               <button
                 onClick={() => {
                   setIsOfflineSimulated((v) => !v);
-                  showToast(
-                    !isOfflineSimulated
-                      ? "Offline Mine Mode enabled (IndexedDB queue)"
-                      : "Reconnected to Central Server"
-                  );
                 }}
                 className={`toggle ${isOfflineSimulated ? "on" : ""}`}
-                aria-label="Simulate Offline"
+                aria-label={t.topbar.simulateOffline}
+                role="switch"
+                aria-checked={isOfflineSimulated}
               />
             </div>
           </div>
         </div>
-      </aside>
+    </NavigationSearch.Provider>;
+
+  const closeNavigation = (event: React.MouseEvent) => {
+    if ((event.target as HTMLElement).closest("a.nav-item")) {
+      setDrawerOpen(false);
+      setNavigationQuery("");
+      requestAnimationFrame(() => mainRef.current?.focus());
+    }
+  };
+
+  return (
+    <UiLanguage.Provider value={lang}>
+    <DataTableLocale.Provider value={lang}>
+    <div className="erp-shell">
+      <a href="#main-content" className="skip-link" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}>{ui.skip}</a>
+      <aside aria-label={ui.navigation} className="erp-sidebar no-print" onClick={closeNavigation}>{sidebarContent}</aside>
+      {drawerOpen && <Dialog label={ui.navigation} onClose={() => setDrawerOpen(false)} className="navigation-dialog">
+        <div className="drawer-heading"><strong>{ui.navigation}</strong><button className="btn btn-icon" aria-label={ui.close} onClick={() => setDrawerOpen(false)}><X size={18} /></button></div>
+        <div className="mobile-navigation" onClick={closeNavigation}>{sidebarContent}</div>
+      </Dialog>}
 
       {/* Main Content Area */}
       <div className="flex flex-col min-w-0">
@@ -890,7 +967,8 @@ function ErpClientShell() {
             borderBottom: "1px solid var(--border-hair)",
           }}
         >
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-sm min-w-0">
+            <button className="btn btn-icon navigation-trigger" aria-label={ui.openNavigation} aria-haspopup="dialog" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><Menu size={18} /></button>
             <span style={{ color: "var(--text-muted)" }}>{t.brandName}</span>
             <span style={{ color: "var(--text-muted)" }}>/</span>
             <span className="font-medium">{activeLabel}</span>
@@ -913,11 +991,11 @@ function ErpClientShell() {
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="chip text-xs">
-              {role ? t.roles[role] : "Signed out"}
+              {role ? t.roles[role] : ui.signedOut}
             </span>
             {role ? (
               <button type="button" onClick={signOut} className="btn py-1 px-2.5 text-xs">
-                Sign out
+                {ui.signOut}
               </button>
             ) : (
               <button
@@ -926,7 +1004,7 @@ function ErpClientShell() {
                 className="btn btn-primary py-1 px-2.5 text-xs"
               >
                 <KeyRound className="h-3 w-3" />
-                Sign in
+                {ui.signIn}
               </button>
             )}
 
@@ -939,12 +1017,14 @@ function ErpClientShell() {
             >
               <button
                 onClick={() => setCurrency("AFN")}
+                aria-pressed={currency === "AFN"}
                 className={`chip py-1 px-2 ${currency === "AFN" ? "active" : ""}`}
               >
                 AFN ؋
               </button>
               <button
                 onClick={() => setCurrency("USD")}
+                aria-pressed={currency === "USD"}
                 className={`chip py-1 px-2 ${currency === "USD" ? "active" : ""}`}
               >
                 USD $
@@ -960,18 +1040,21 @@ function ErpClientShell() {
             >
               <button
                 onClick={() => changeLanguage("en")}
+                aria-pressed={lang === "en"}
                 className={`chip py-1 px-2 ${lang === "en" ? "active" : ""}`}
               >
                 EN
               </button>
               <button
                 onClick={() => changeLanguage("fa")}
+                aria-pressed={lang === "fa"}
                 className={`chip py-1 px-2 ${lang === "fa" ? "active" : ""}`}
               >
                 دری
               </button>
               <button
                 onClick={() => changeLanguage("ps")}
+                aria-pressed={lang === "ps"}
                 className={`chip py-1 px-2 ${lang === "ps" ? "active" : ""}`}
               >
                 پښتو
@@ -986,6 +1069,7 @@ function ErpClientShell() {
               }}
               className="btn btn-icon"
               title="Toggle Light / Dark Theme"
+              aria-label="Toggle Light / Dark Theme"
             >
               {theme === "dark" ? (
                 <Sun className="h-3.5 w-3.5" />
@@ -996,12 +1080,24 @@ function ErpClientShell() {
           </div>
         </header>
 
-        <main className="p-6 max-w-[1200px] w-full mx-auto flex-1">
-          {!sessionReady ? null : !role ? (
+        <main id="main-content" ref={mainRef} tabIndex={-1} aria-label={activeLabel} className="erp-main p-6 max-w-[1200px] w-full mx-auto flex-1">
+          {role && <div className="records-toolbar">
+            <h1>{activeLabel}</h1>
+            <div className="flex items-center gap-3 flex-wrap">
+              {loadedAt && <span>{ui.stale}: {new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang === "fa" ? "fa-AF" : "ps-AF", { hour: "2-digit", minute: "2-digit" }).format(new Date(loadedAt))}</span>}
+              <button className="btn" disabled={isLoading || !effectiveOnline} onClick={() => void loadErpState()}><RefreshCw size={14} className={isLoading ? "animate-spin" : ""} />{ui.refresh}</button>
+            </div>
+          </div>}
+          {isLoading && <p className="form-feedback mb-4" role="status">{hasLoaded ? ui.refreshing : ui.loading}</p>}
+          {loadError && <div className="form-feedback form-error mb-4" role="alert"><p>{loadError}</p><button className="btn mt-2" disabled={isLoading || !effectiveOnline} onClick={() => void loadErpState()}>{ui.retry}</button></div>}
+          {syncError && <div className="form-feedback form-error mb-4" role="alert"><p>{syncError}</p><button className="btn mt-2" disabled={isSyncing || !effectiveOnline} onClick={() => void handleSyncQueue()}>{ui.retry}</button></div>}
+          {operationError && <div className="form-feedback form-error mb-4" role="alert">{operationError}</div>}
+          {!role ? (
             <div className="surface p-8 text-sm">
               Sign in with a mine operator account to open the Ghoryan and Kuhsan ledger.
             </div>
           ) : null}
+          {role && hasLoaded && <>
           {role && activeTab === "dashboard" && (
             <ExecutiveDashboard
               t={t}
@@ -1012,7 +1108,7 @@ function ErpClientShell() {
               zones={zones}
               extractionLogs={extractionLogs}
               tickets={tickets}
-              weeklySeries={weeklySeries}
+              processingBatches={processingBatches}
               royaltyRateAfnPerMt={appSettings.mompRoyaltyRateAfnPerMt}
             />
           )}
@@ -1065,7 +1161,7 @@ function ErpClientShell() {
               onLanguageChange={changeLanguage}
               loadSettings={loadSettings}
               saveSettings={async (body) => {
-                const res = await fetch("/api/v1/settings", {
+                const res = await clientFetch("/api/v1/settings", {
                   method: "POST",
                   headers: authHeaders(),
                   body: JSON.stringify(body),
@@ -1154,6 +1250,7 @@ function ErpClientShell() {
           {role && activeTab === "audit" && (
             <AuditLogModule t={t} role={role} logs={auditLogs} />
           )}
+          </>}
         </main>
       </div>
 
@@ -1168,30 +1265,43 @@ function ErpClientShell() {
       )}
 
       {toastMsg && (
-        <div className="fixed bottom-5 end-5 z-50 surface modal-card px-3.5 py-2 text-xs font-medium shadow-xl">
+        <div role="status" className="erp-toast fixed bottom-5 end-5 z-50 surface modal-card px-3.5 py-2 text-sm font-medium shadow-xl">
           {toastMsg}
         </div>
       )}
     </div>
     </DataTableLocale.Provider>
+    </UiLanguage.Provider>
   );
 }
 
 function NavBtn({
   active,
-  onClick,
+  href,
   icon,
   label,
 }: {
   active: boolean;
-  onClick: () => void;
+  href: string;
   icon: React.ReactNode;
   label: string;
 }) {
+  const query = useContext(NavigationSearch);
+  if (!matchesNav(query, `${label} ${href}`)) return null;
   return (
-    <button onClick={onClick} className={`nav-item ${active ? "active" : ""}`}>
+    <a href={href} aria-current={active ? "page" : undefined} className={`nav-item ${active ? "active" : ""}`}>
       {icon}
-      <span className="truncate">{label}</span>
-    </button>
+      <span>{label}</span>
+    </a>
   );
+}
+
+function matchesNav(query: string, label: string) {
+  const normalized = normalizeTableText(label);
+  return normalizeTableText(query).split(/\s+/).every((part) => normalized.includes(part));
+}
+
+function navTitle(tab: ActiveTab, lang: LangCode) {
+  const nav = TRANSLATIONS[lang].nav;
+  return tab === "hr_hse" ? nav.hrHse : tab === "audit" ? nav.auditLogs : nav[tab];
 }

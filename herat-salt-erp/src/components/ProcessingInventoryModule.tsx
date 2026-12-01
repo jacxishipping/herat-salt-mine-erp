@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import { AsyncForm } from "@/components/AsyncForm";
 import { CheckCircle2, Factory, Package, Plus, Warehouse as WarehouseIcon } from "lucide-react";
 import {
   InventoryTransfer,
@@ -71,6 +72,7 @@ export function ProcessingInventoryModule({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const wh = warehouses.find((w) => w.id === warehouseId) || warehouses[0];
+    if (!wh) throw new Error(t2.processing.warehouse);
     await onCreateBatch({
       intakeTonnageMt,
       outputTonnageMt,
@@ -108,7 +110,7 @@ export function ProcessingInventoryModule({
 
       {/* New Processing Batch Form */}
       {showForm && perms.canManageProcessing && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
+        <AsyncForm onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <label className="block space-y-1.5">
               <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
@@ -221,7 +223,7 @@ export function ProcessingInventoryModule({
               {t2.processing.submitBatch}
             </button>
           </div>
-        </form>
+        </AsyncForm>
       )}
 
       <DispatchedSalt tickets={tickets} gradeLabel={(grade) => t.grades[grade]} />
@@ -370,7 +372,7 @@ export function ProcessingInventoryModule({
           </h3>
         </div>
         {perms.canManageInventory && onCreateTransfer && (
-          <form
+          <AsyncForm
             onSubmit={async (e) => {
               e.preventDefault();
               await onCreateTransfer({
@@ -385,6 +387,7 @@ export function ProcessingInventoryModule({
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs"
           >
             <select
+              aria-label={t2.processing.warehouse}
               value={trfType}
               onChange={(e) =>
                 setTrfType(e.target.value as "TRANSFER" | "SHRINKAGE_ADJUSTMENT")
@@ -395,6 +398,7 @@ export function ProcessingInventoryModule({
               <option value="SHRINKAGE_ADJUSTMENT">Shrinkage / Moisture Loss</option>
             </select>
             <select
+              aria-label="From warehouse"
               value={trfFrom}
               onChange={(e) => setTrfFrom(e.target.value)}
               className="field mono"
@@ -407,6 +411,7 @@ export function ProcessingInventoryModule({
             </select>
             {trfType === "TRANSFER" ? (
               <select
+                aria-label="To warehouse"
                 value={trfTo}
                 onChange={(e) => setTrfTo(e.target.value)}
                 className="field mono"
@@ -419,6 +424,8 @@ export function ProcessingInventoryModule({
               </select>
             ) : (
               <input
+                aria-label="Shrinkage audit reason"
+                required
                 value={trfReason}
                 onChange={(e) => setTrfReason(e.target.value)}
                 className="field"
@@ -426,6 +433,7 @@ export function ProcessingInventoryModule({
               />
             )}
             <select
+              aria-label={t.weighbridge.saltGrade}
               value={trfGrade}
               onChange={(e) => setTrfGrade(e.target.value as SaltGrade)}
               className="field"
@@ -437,6 +445,8 @@ export function ProcessingInventoryModule({
               ))}
             </select>
             <input
+              aria-label={t2.processing.intakeMt}
+              required
               type="number"
               step="0.5"
               min={0.5}
@@ -448,7 +458,7 @@ export function ProcessingInventoryModule({
             <button type="submit" className="btn btn-primary">
               Record
             </button>
-          </form>
+          </AsyncForm>
         )}
 
         <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>

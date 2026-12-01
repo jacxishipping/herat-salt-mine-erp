@@ -2,6 +2,8 @@
 
 import React, { useMemo, useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import { AsyncButton, AsyncForm } from "@/components/AsyncForm";
+import { Dialog } from "@/components/Dialog";
 import { QRCodeSVG } from "qrcode.react";
 import {
   AlertTriangle,
@@ -162,13 +164,11 @@ export function WeighbridgeModule({
     e.preventDefault();
     setErrorMsg(null);
     if (grossKg <= tareKg || tareKg <= 0) {
-      setErrorMsg("Gross weight must be greater than tare weight.");
-      return;
+      throw new Error("Gross weight must be greater than tare weight.");
     }
     const weighed = new Date(weighAt);
     if (Number.isNaN(weighed.getTime())) {
-      setErrorMsg("Write the weigh date and time from the slip.");
-      return;
+      throw new Error("Write the weigh date and time from the slip.");
     }
 
     try {
@@ -197,8 +197,7 @@ export function WeighbridgeModule({
         offlineCreatedAt: weighed.toISOString(),
       });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Ticket was not issued.");
-      return;
+      throw err;
     }
 
     setShowForm(false);
@@ -281,7 +280,7 @@ export function WeighbridgeModule({
 
       {/* Structured Ticket Form */}
       {showForm && perms.canCreateWeighbridge && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
+        <AsyncForm onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Field label={t.weighbridge.scaleSerial}>
               <input
@@ -558,7 +557,7 @@ export function WeighbridgeModule({
               </button>
             </div>
           </div>
-        </form>
+        </AsyncForm>
       )}
 
       {/* Full DataTable Card */}
@@ -670,21 +669,21 @@ export function WeighbridgeModule({
                           {t.weighbridge.viewWaybill}
                         </button>
                         {tk.status === "ACTIVE" && perms.canRequestVoidTicket && (
-                          <button
+                          <AsyncButton
                             onClick={() => handleVoidClick(tk, "REQUEST")}
                             className="btn py-1 px-2 text-xs text-amber-400"
                           >
                             {t.weighbridge.requestVoid}
-                          </button>
+                          </AsyncButton>
                         )}
                         {tk.status === "VOID_PENDING" &&
                           perms.canApproveVoidTicket && (
-                            <button
+                            <AsyncButton
                               onClick={() => handleVoidClick(tk, "APPROVE")}
                               className="btn btn-danger py-1 px-2 text-xs"
                             >
                               {t.weighbridge.approveVoid}
-                            </button>
+                            </AsyncButton>
                           )}
                       </div>
                     </td>
@@ -698,10 +697,7 @@ export function WeighbridgeModule({
 
       {/* Slide-Over Inspector Drawer for QR Waybill */}
       {selectedWaybill && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end"
-          style={{ background: "rgba(0,0,0,0.55)", backdropFilter: "blur(4px)" }}
-        >
+        <Dialog label={t.weighbridge.waybillTitle} onClose={() => setSelectedWaybill(null)} className="waybill-dialog">
           <div className="surface drawer-panel w-full max-w-md h-full rounded-none p-5 flex flex-col justify-between overflow-y-auto">
             <div className="space-y-5">
               <div
@@ -717,6 +713,7 @@ export function WeighbridgeModule({
                   </p>
                 </div>
                 <button
+                  aria-label={t.weighbridge.close}
                   onClick={() => setSelectedWaybill(null)}
                   className="chip no-print"
                 >
@@ -796,7 +793,7 @@ export function WeighbridgeModule({
               </button>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
   DollarSign,
@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import {
   CurrencyCode,
-  DailyProductionPoint,
+  ProcessingBatch,
   ExtractionLog,
   MineZone,
   UserRole,
@@ -23,6 +23,8 @@ import {
 import { TranslationDict } from "@/lib/i18n";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
+import { dashboardMetrics, MINE_TIME_ZONE } from "@/lib/dashboard";
+import { UI_TEXT } from "@/lib/ui-text";
 
 interface ExecutiveDashboardProps {
   t: TranslationDict;
@@ -32,7 +34,7 @@ interface ExecutiveDashboardProps {
   zones: MineZone[];
   extractionLogs: ExtractionLog[];
   tickets: WeighbridgeTicket[];
-  weeklySeries: DailyProductionPoint[];
+  processingBatches: ProcessingBatch[];
   lang: "en" | "fa" | "ps";
   royaltyRateAfnPerMt?: number;
 }
@@ -45,43 +47,41 @@ export function ExecutiveDashboard({
   zones,
   extractionLogs,
   tickets,
-  weeklySeries,
+  processingBatches,
   lang,
   royaltyRateAfnPerMt = 350,
 }: ExecutiveDashboardProps) {
   const perms = ROLE_PERMISSIONS[role];
-
-  const totalExtractedToday = extractionLogs.reduce(
-    (acc, log) => acc + log.rawTonnageMt,
-    0
-  );
-  const totalFuelToday = extractionLogs.reduce(
-    (acc, log) => acc + log.fuelUsedL,
-    0
-  );
+  const seesProduction = role !== "WEIGHBRIDGE_CLERK";
+  const seesWarehouse = perms.canManageInventory || perms.canViewFinancials || perms.canCreateExtractionLog;
+  const seesTickets = role !== "HSE_COMPLIANCE_OFFICER";
+  const ui = UI_TEXT[lang];
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const metrics = dashboardMetrics(extractionLogs, processingBatches, tickets, now);
+  const weeklySeries = metrics.daily;
+  const totalExtractedToday = metrics.extractedMt;
+  const totalFuelToday = metrics.fuelL;
   const fuelPerMt =
     totalExtractedToday > 0 ? totalFuelToday / totalExtractedToday : 0;
 
-  const activeOutboundTickets = tickets.filter(
-    (tk) => tk.status === "ACTIVE" && tk.direction === "OUTBOUND_DISPATCH"
-  );
-  const totalDispatchedMt = activeOutboundTickets.reduce(
-    (acc, tk) => acc + tk.netWeightKg / 1000,
-    0
-  );
-  const totalRevenueAfn = activeOutboundTickets.reduce(
-    (acc, tk) => acc + (tk.netWeightKg / 1000) * tk.unitPriceAfnPerMt,
-    0
-  );
-
-  const processedTodayMt = 0;
+  const activeOutboundTickets = metrics.todaysTickets;
+  const totalDispatchedMt = metrics.dispatchedMt;
+  const totalRevenueAfn = metrics.revenueAfn;
+  const processedTodayMt = metrics.processedMt;
+  const activeZones = zones.filter((zone) => zone.isActive).map((zone) => ({ ...zone, todayExtractedMt: metrics.todaysExtractions.filter((log) => log.zoneId === zone.id).reduce((sum, log) => sum + log.rawTonnageMt, 0) }));
+  const locale = lang === "en" ? "en-GB" : lang === "fa" ? "fa-AF" : "ps-AF";
+  const number = (value: number, digits = 1) => new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
   const pendingMompRoyaltyAfn = totalExtractedToday * royaltyRateAfnPerMt;
 
   const maxChartVal = Math.max(
     ...weeklySeries.map((d) =>
       Math.max(d.extractedMt, d.processedMt, d.dispatchedMt)
     ),
-    100
+    1
   );
 
   return (
@@ -99,13 +99,13 @@ export function ExecutiveDashboard({
           <div>
             <p className="text-xs font-semibold flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              {t.kpi.complianceBannerTitle}
+              {ui.records}
             </p>
             <p
               className="text-xs mt-0.5"
               style={{ color: "var(--text-secondary)" }}
             >
-              {t.kpi.complianceBannerSub}
+              {new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: MINE_TIME_ZONE }).format(now)} · {ui.mineTime}
             </p>
           </div>
         </div>
@@ -124,21 +124,23 @@ export function ExecutiveDashboard({
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard
           title={t.kpi.extractedToday}
-          value={`${formatNumber(totalExtractedToday, 1)} ${t.common.mt}`}
-          sub={`${zones.length} ${t.kpi.activeZones}`}
+          value={seesProduction ? `${formatNumber(totalExtractedToday, 1)} ${t.common.mt}` : ui.restricted}
+          locked={!seesProduction}
+          sub={`${number(activeZones.length, 0)} ${t.kpi.activeZones}`}
           icon={<Mountain className="h-4 w-4 text-indigo-400" />}
-          live
         />
         <KpiCard
           title={t.kpi.processedToday}
-          value={`${formatNumber(processedTodayMt, 1)} ${t.common.mt}`}
+          value={seesWarehouse ? `${formatNumber(processedTodayMt, 1)} ${t.common.mt}` : ui.restricted}
+          locked={!seesWarehouse}
           sub=""
           icon={<Activity className="h-4 w-4 text-sky-400" />}
         />
         <KpiCard
           title={t.kpi.dispatchedToday}
-          value={`${formatNumber(totalDispatchedMt, 2)} ${t.common.mt}`}
-          sub={`${activeOutboundTickets.length} Kanta Tickets`}
+          value={seesTickets ? `${formatNumber(totalDispatchedMt, 2)} ${t.common.mt}` : ui.restricted}
+          locked={!seesTickets}
+          sub={`${number(activeOutboundTickets.length, 0)} ${ui.tickets}`}
           icon={<Scale className="h-4 w-4 text-emerald-400" />}
         />
         <KpiCard
@@ -146,7 +148,7 @@ export function ExecutiveDashboard({
           value={
             perms.canViewFinancials
               ? formatCurrency(totalRevenueAfn, currency, usdToAfn)
-              : "RBAC Restricted"
+              : ui.restricted
           }
           locked={!perms.canViewFinancials}
           sub={perms.canViewFinancials ? "" : t.common.noPermission}
@@ -158,7 +160,8 @@ export function ExecutiveDashboard({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <KpiCard
           title={t.kpi.fuelEfficiency}
-          value={`${formatNumber(fuelPerMt, 2)} ${t.common.liters}/${t.common.mt}`}
+          value={seesProduction ? `${formatNumber(fuelPerMt, 2)} ${t.common.liters}/${t.common.mt}` : ui.restricted}
+          locked={!seesProduction}
           sub={`${formatNumber(totalFuelToday, 0)} ${t.common.liters} Diesel`}
           icon={<Fuel className="h-4 w-4 text-amber-400" />}
         />
@@ -167,7 +170,7 @@ export function ExecutiveDashboard({
           value={
             perms.canViewFinancials || perms.canViewCompliance
               ? formatCurrency(pendingMompRoyaltyAfn, currency, usdToAfn)
-              : "RBAC Restricted"
+              : ui.restricted
           }
           locked={!perms.canViewFinancials && !perms.canViewCompliance}
           sub={`${royaltyRateAfnPerMt} AFN / MT (MoMP Assessment)`}
@@ -180,18 +183,11 @@ export function ExecutiveDashboard({
               style={{ color: "var(--text-secondary)" }}
             >
               <TrendingUp className="h-3.5 w-3.5 text-indigo-400" />
-              Plant Throughput (60m)
+              {ui.throughput}
             </span>
           </div>
-          <svg viewBox="0 0 360 44" className="w-full h-11">
-            <path
-              className="spark-line"
-              d="M0 34 C40 30, 80 18, 140 24 C200 30, 260 12, 360 16"
-              fill="none"
-              stroke="var(--accent)"
-              strokeWidth="2"
-            />
-          </svg>
+          <p className="text-xl font-semibold tnum">{seesWarehouse ? `${number(metrics.recentProcessedMt)} ${t.common.mt}` : ui.restricted}</p>
+          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>{number(metrics.recentBatchCount, 0)} {ui.batches}</p>
         </div>
       </div>
 
@@ -219,7 +215,9 @@ export function ExecutiveDashboard({
             </div>
           </div>
 
+          {!weeklySeries.some((point) => point.extractedMt || point.processedMt || point.dispatchedMt) && <p className="text-sm mb-3" style={{ color: "var(--text-secondary)" }}>{ui.noProduction}</p>}
           <div
+            aria-hidden="true"
             className="grid grid-cols-7 gap-3 items-end h-52 pt-4 pb-2"
             style={{ borderBottom: "1px solid var(--border-hair)" }}
           >
@@ -250,12 +248,17 @@ export function ExecutiveDashboard({
                     />
                   </div>
                   <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    {pt.day}
+                    {new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: MINE_TIME_ZONE }).format(new Date(`${pt.day}T12:00:00+04:30`))}
                   </span>
                 </div>
               );
             })}
           </div>
+          <table className="sr-only">
+            <caption>{t.kpi.productionVsDispatch} ({t.common.mt}) · {ui.mineTime}</caption>
+            <thead><tr><th>{ui.mineTime}</th><th>{t.kpi.extractedLabel}</th><th>{t.kpi.processedLabel}</th><th>{t.kpi.dispatchedLabel}</th></tr></thead>
+            <tbody>{weeklySeries.map((point) => <tr key={point.day}><th>{point.day}</th><td>{number(point.extractedMt)}</td><td>{number(point.processedMt)}</td><td>{number(point.dispatchedMt)}</td></tr>)}</tbody>
+          </table>
         </div>
 
         {/* Active Mine Zones Quota Card */}
@@ -264,13 +267,13 @@ export function ExecutiveDashboard({
             <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
               {t.kpi.activeZones}
             </h3>
-            <span className="chip active text-[11px]">Live</span>
           </div>
           <div className="space-y-4">
-            {zones.map((zone) => {
+            {activeZones.length === 0 && <p className="text-sm" style={{ color: "var(--text-secondary)" }}>{ui.noZones}</p>}
+            {activeZones.map((zone) => {
               const pct = Math.min(
                 100,
-                Math.round((zone.todayExtractedMt / zone.dailyTargetMt) * 100)
+                zone.dailyTargetMt > 0 ? Math.round((zone.todayExtractedMt / zone.dailyTargetMt) * 100) : 0
               );
               const zoneName =
                 lang === "fa"
@@ -309,17 +312,7 @@ export function ExecutiveDashboard({
         </div>
       </div>
 
-      {/* Obsidian Live Telemetry Terminal */}
-      <div className="terminal p-4 mono text-xs space-y-1.5">
-        <div>
-          <span className="text-slate-500">[KANTA-GHR-01]</span>{" "}
-          <span className="text-emerald-400">[ONLINE]</span> RS-232 Weighbridge bridge active · SHA-256 QR sealing enabled.
-        </div>
-        <div>
-          <span className="text-slate-500">[SYNC-ENGINE]</span>{" "}
-          <span className="text-indigo-400">[IDEMPOTENT]</span> IndexedDB offline queue ready · {tickets.length} tickets &amp; {extractionLogs.length} shift logs reconciled.
-        </div>
-      </div>
+      <p className="text-sm" style={{ color: "var(--text-secondary)" }}>{ui.noTelemetry}</p>
     </div>
   );
 }

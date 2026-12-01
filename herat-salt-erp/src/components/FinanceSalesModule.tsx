@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import { AsyncButton, AsyncForm } from "@/components/AsyncForm";
 import { Download, Landmark, Lock, Plus, Wallet } from "lucide-react";
 import {
   CurrencyCode,
@@ -141,7 +142,7 @@ export function FinanceSalesModule({
 
       {/* Record Settlement Form */}
       {showForm && perms.canManageFinance && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
+        <AsyncForm onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <label className="block space-y-1.5">
               <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
@@ -280,7 +281,7 @@ export function FinanceSalesModule({
               {t2.finance.recordPayment}
             </button>
           </div>
-        </form>
+        </AsyncForm>
       )}
 
       {/* Customer Quota Cards */}
@@ -437,19 +438,19 @@ export function FinanceSalesModule({
                   </td>
                   <td className="px-4 py-3 text-end">
                     {r.status === "PENDING" && perms.canManageFinance ? (
-                      <button
+                      <AsyncButton
                         onClick={() => onUpdateRoyaltyStatus(r.id, "FILED")}
                         className="btn py-1 px-2.5 text-xs text-amber-400"
                       >
                         {t2.finance.markFiled}
-                      </button>
+                      </AsyncButton>
                     ) : r.status === "FILED" && perms.canManageFinance ? (
-                      <button
+                      <AsyncButton
                         onClick={() => onUpdateRoyaltyStatus(r.id, "PAID")}
                         className="btn btn-primary py-1 px-2.5 text-xs"
                       >
                         {t2.finance.markPaid}
-                      </button>
+                      </AsyncButton>
                     ) : (
                       <span className="text-emerald-400 font-medium">
                         ● {r.status}
@@ -516,12 +517,12 @@ export function FinanceSalesModule({
                     ● {inv.status}
                   </span>
                   {remaining > 0 && inv.status !== "VOIDED" && perms.canManageFinance && onRecordInvoicePayment && (
-                    <button
+                    <AsyncButton
                       onClick={() => onRecordInvoicePayment(inv.id, remaining)}
                       className="btn btn-primary py-1 px-2 text-[11px]"
                     >
                       Settle Balance (Cash)
-                    </button>
+                    </AsyncButton>
                   )}
                 </div>
               </div>

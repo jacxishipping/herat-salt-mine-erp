@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
+import { UI_TEXT } from "@/lib/ui-text";
 import {
   AppSettings,
   CustomerAccount,
@@ -41,6 +42,10 @@ const ROLES: UserRole[] = [
 ];
 
 export function SettingsModule({ role, lang, onLanguageChange, loadSettings, saveSettings, onChanged }: SettingsModuleProps) {
+  const ui = UI_TEXT[lang];
+  const [attempt, setAttempt] = useState(0);
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [company, setCompany] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [usdToAfn, setUsdToAfn] = useState(71.5);
@@ -65,20 +70,26 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
         setCompany(data.appSettings);
         setUsdToAfn(data.usdToAfn);
       })
-      .catch(() => setError("Settings could not be loaded."));
+      .catch((failure) => { if (!cancel) setError(failure instanceof Error ? failure.message : ui.loadFailed); });
     return () => {
       cancel = true;
     };
-  }, [role, loadSettings]);
+  }, [role, loadSettings, attempt, ui]);
 
   async function commit(body: Record<string, unknown>, success: string) {
+    if (inFlight.current) return false;
+    inFlight.current = true;
+    setBusy(true);
     setError(null);
     setMessage(null);
+    let saved = false;
+    try {
     const failure = await saveSettings(body);
     if (failure) {
       setError(failure);
       return false;
     }
+    saved = true;
     setMessage(success);
     await onChanged();
     const data = await loadSettings();
@@ -86,6 +97,13 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
     setCompany(data.appSettings);
     setUsdToAfn(data.usdToAfn);
     return true;
+    } catch (failure) {
+      setError(`${saved ? `${ui.saved}. ${ui.loadFailed} ` : ""}${failure instanceof Error ? failure.message : ui.saveFailed}`);
+      return saved;
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   }
 
   if (role !== "MINE_OWNER") {
@@ -104,21 +122,22 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
   }
 
   if (!snapshot) {
-    return <div className="surface p-8 text-sm">Loading settings…</div>;
+    return <div className="surface p-8 text-sm" role={error ? "alert" : "status"}>{error || ui.loading}{error && <button className="btn ms-3" onClick={() => { setError(null); setAttempt((value) => value + 1); }}>{ui.retry}</button>}</div>;
   }
 
   return (
-    <div className="space-y-6 anim-enter">
+    <div className="space-y-6 anim-enter" aria-busy={busy}>
       <div>
         <h2 className="text-[20px] font-semibold tracking-tight">Settings</h2>
         <p className="text-[13px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
           Company profile, rates, quarry zones, warehouses, buyers, and operator accounts.
         </p>
       </div>
-      {message ? <p className="text-xs text-emerald-400">{message}</p> : null}
-      {error ? <p className="text-xs text-rose-400">{error}</p> : null}
+      {message ? <p role="status" className="text-xs text-emerald-400">{message}</p> : null}
+      {error ? <p role="alert" className="form-feedback form-error">{error}</p> : null}
+      {busy && <p role="status">{ui.saving}</p>}
       <LanguagePreference lang={lang} onLanguageChange={onLanguageChange} />
-
+      <fieldset disabled={busy} className="async-fields">
       <section className="surface p-4 space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
           Company and rates
@@ -204,6 +223,7 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
           />
         ))}
       </section>
+      </fieldset>
     </div>
   );
 }
