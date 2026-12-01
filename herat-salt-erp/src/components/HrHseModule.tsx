@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import { HardHat, Plus, ShieldAlert, Users } from "lucide-react";
 import {
   AttendanceRecord,
@@ -209,7 +210,7 @@ export function HrHseModule({
           <span>{t2.hrHse.payrollTitle}</span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+          <DataTable tableId="payroll-summary" name={t2.hrHse.payrollTitle} numericColumns={[2, 3, 4, 5, 6]} className="w-full text-start text-xs">
             <thead>
               <tr
                 style={{
@@ -245,16 +246,16 @@ export function HrHseModule({
                     {emp.roleTitle}
                   </td>
                   <td className="px-4 py-3 text-end mono">{emp.daysWorked}</td>
-                  <td className="px-4 py-3 text-end mono">
+                  <td data-value={currency === "USD" ? emp.dailyWageAfn / usdToAfn : emp.dailyWageAfn} className="px-4 py-3 text-end mono">
                     {formatCurrency(emp.dailyWageAfn, currency, usdToAfn)}
                   </td>
-                  <td className="px-4 py-3 text-end mono text-emerald-400">
+                  <td data-value={(emp.tonBonusAfn + emp.overtimeAfn) / (currency === "USD" ? usdToAfn : 1)} className="px-4 py-3 text-end mono text-emerald-400">
                     +{formatCurrency(emp.tonBonusAfn + emp.overtimeAfn, currency, usdToAfn)}
                   </td>
-                  <td className="px-4 py-3 text-end mono text-amber-400">
+                  <td data-value={-emp.advancesDeductionAfn / (currency === "USD" ? usdToAfn : 1)} className="px-4 py-3 text-end mono text-amber-400">
                     -{formatCurrency(emp.advancesDeductionAfn, currency, usdToAfn)}
                   </td>
-                  <td className="px-4 py-3 text-end mono font-semibold">
+                  <td data-value={perms.canViewFinancials || perms.canManagePayroll ? (emp.salaryStatus === "PAID" ? 0 : emp.netPayableAfn) / (currency === "USD" ? usdToAfn : 1) : undefined} className="px-4 py-3 text-end mono font-semibold">
                     {perms.canViewFinancials || perms.canManagePayroll
                       ? formatCurrency(
                           emp.salaryStatus === "PAID" ? 0 : emp.netPayableAfn,
@@ -266,7 +267,7 @@ export function HrHseModule({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 

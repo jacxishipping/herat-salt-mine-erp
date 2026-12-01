@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { DataTableLocale } from "@/components/DataTable";
 import {
   BarChart3,
   BookOpen,
@@ -678,6 +679,7 @@ function ErpClientShell() {
   const activeLabel = navLabel[activeTab];
 
   return (
+    <DataTableLocale.Provider value={lang}>
     <div className="erp-shell">
       {/* AI Bridge UI Sidebar */}
       <aside className="erp-sidebar no-print">
@@ -1171,6 +1173,7 @@ function ErpClientShell() {
         </div>
       )}
     </div>
+    </DataTableLocale.Provider>
   );
 }
 

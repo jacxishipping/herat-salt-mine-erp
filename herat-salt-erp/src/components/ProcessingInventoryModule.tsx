@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import { CheckCircle2, Factory, Package, Plus, Warehouse as WarehouseIcon } from "lucide-react";
 import {
   InventoryTransfer,
@@ -299,7 +300,7 @@ export function ProcessingInventoryModule({
           <span>Processing Plant Batches</span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+          <DataTable tableId="processing-batches" name="Processing plant batches" numericColumns={[3, 4, 5, 6]} className="w-full text-start text-xs">
             <thead>
               <tr
                 style={{
@@ -333,16 +334,16 @@ export function ProcessingInventoryModule({
                       </span>
                     </td>
                     <td className="px-4 py-3 mono">{b.warehouseCode}</td>
-                    <td className="px-4 py-3 text-end mono">
+                    <td data-value={b.intakeTonnageMt} className="px-4 py-3 text-end mono">
                       {formatNumber(b.intakeTonnageMt, 1)}
                     </td>
-                    <td className="px-4 py-3 text-end mono font-semibold">
+                    <td data-value={b.outputTonnageMt} className="px-4 py-3 text-end mono font-semibold">
                       {formatNumber(b.outputTonnageMt, 1)}
                     </td>
-                    <td className="px-4 py-3 text-end mono text-amber-400">
+                    <td data-value={-b.shrinkageMt} className="px-4 py-3 text-end mono text-amber-400">
                       -{formatNumber(b.shrinkageMt, 1)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-value={b.iodinePpm} className="px-4 py-3">
                       {foodOk ? (
                         <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
                           <CheckCircle2 className="h-3.5 w-3.5" />
@@ -358,7 +359,7 @@ export function ProcessingInventoryModule({
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
       {/* Inter-Warehouse Transfers & Shrinkage Adjustments */}
@@ -523,7 +524,7 @@ function DispatchedSalt({
         <span className="mono text-xs">{formatNumber(totalKg / 1000, 2)} MT</span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-start text-xs">
+        <DataTable tableId="dispatched-salt" name="Dispatched salt" numericColumns={[2, 3, 4]} className="w-full text-start text-xs">
           <thead>
             <tr style={{ color: "var(--text-muted)" }}>
               <th className="px-4 py-2 font-medium">Buyer</th>
@@ -539,12 +540,12 @@ function DispatchedSalt({
                 <td className="px-4 py-2">{row.buyer}</td>
                 <td className="px-4 py-2">{row.grade}</td>
                 <td className="px-4 py-2 mono">{row.loads}</td>
-                <td className="px-4 py-2 mono">{formatNumber(row.netKg / 1000, 2)}</td>
-                <td className="px-4 py-2 mono">{formatNumber(row.valueAfn, 0)} ؋</td>
+                <td data-value={row.netKg / 1000} className="px-4 py-2 mono">{formatNumber(row.netKg / 1000, 2)}</td>
+                <td data-value={row.valueAfn} className="px-4 py-2 mono">{formatNumber(row.valueAfn, 0)} ؋</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
     </div>
   );

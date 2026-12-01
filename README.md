@@ -51,6 +51,12 @@ dotnet test herat-salt-erp-win.tests\HeratSaltErp.Tests.csproj --configuration R
 
 Desktop regression tests cover hardware read failure, explicit simulation, and independent buyer/destination cache fields. Build outputs remain under the ignored `bin` and `obj` directories.
 
+## Advanced web tables
+
+All 23 web tables share search, stable three-state sorting, per-column text/number/date filters, pagination, column visibility, row selection, and compact/comfortable density. Sticky headers and a contained scroll area keep wide tables usable. Table controls follow the selected English, Dari, or Pashto language and support keyboard navigation and RTL layouts.
+
+CSV and Excel export include all matching records across pages, or the selected records when a selection exists. Hidden columns and action buttons are excluded. Numeric values retain their underlying precision, and CSV text is escaped to prevent spreadsheet formulas. The former 40- and 80-record display cutoffs have been removed; all loaded records remain searchable and available through pagination. Table controls operate on the data already authorized for the current operator.
+
 ## Persistence and synchronization
 
 Financial operations commit their related PostgreSQL records together before publishing local balances. Warehouse processing consumes industrial raw salt in the selected warehouse and credits only the actual output grade. Transfers update both stock balances and the transfer record in one transaction. Background mirroring does not overwrite existing database stock or customer receivable balances.

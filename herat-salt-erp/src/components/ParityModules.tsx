@@ -2,6 +2,7 @@
 
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import {
   ConsumableItem,
   CustomerAccount,
@@ -171,7 +172,7 @@ export function LaborDesk({
         </button>
       ) : null}
       <div className="overflow-auto">
-        <table className="w-full text-xs">
+        <DataTable tableId="labor-payments" name="Labor and salary payments" numericColumns={[1, 2]} actionColumns={[4]} className="w-full text-xs">
           <thead>
             <tr className="text-left" style={{ color: "var(--text-secondary)" }}>
               <th className="py-1 pr-3">Worker</th>
@@ -182,11 +183,11 @@ export function LaborDesk({
             </tr>
           </thead>
           <tbody>
-            {records.slice(0, 40).map((row) => (
+            {records.map((row) => (
               <tr key={row.employeeCode} className="border-t" style={{ borderColor: "var(--border)" }}>
                 <td className="py-1.5 pr-3">{row.fullName}<div className="mono text-[10px]" style={{ color: "var(--text-muted)" }}>{row.employeeCode}</div></td>
                 <td className="py-1.5 pr-3">{row.daysWorked}</td>
-                <td className="py-1.5 pr-3">{money(row.netPayableAfn)}</td>
+                <td data-value={row.netPayableAfn} className="py-1.5 pr-3">{money(row.netPayableAfn)}</td>
                 <td className="py-1.5 pr-3">{row.salaryStatus || "UNPAID"}</td>
                 <td className="py-1.5 text-right space-x-1">
                   {canFinance && row.salaryStatus !== "PAID" ? (
@@ -199,8 +200,7 @@ export function LaborDesk({
               </tr>
             ))}
           </tbody>
-        </table>
-        {records.length === 0 ? <Empty /> : null}
+        </DataTable>
       </div>
     </section>
   );
@@ -259,8 +259,9 @@ function SalesPage({ canFinance, customers, contracts, invoices, tickets = [], o
         </Form>
       ) : <Locked />}
       <Rows
+        tableId="sales-invoices" name="Sales invoices" numericColumns={[2, 3]}
         headers={["Invoice", "Buyer", "Tons", "Total", "Status"]}
-        rows={invoices.slice(0, 40).map((row) => [row.invoiceNumber, row.customerName, String(row.quantityMt), money(row.totalAfn), row.status])}
+        rows={invoices.map((row) => [row.invoiceNumber, row.customerName, row.quantityMt, moneyCell(row.totalAfn), row.status])}
       />
     </Page>
   );
@@ -302,12 +303,14 @@ function CustomersPage({ canFinance, customers, contracts, onRun }: ParityProps)
         </>
       ) : <Locked />}
       <Rows
+        tableId="buyer-accounts" name="Buyer accounts" numericColumns={[3, 4]}
         headers={["Code", "Buyer", "Type", "Credit limit", "Outstanding"]}
-        rows={customers.map((row) => [row.code, row.companyName, row.customerType, money(row.creditLimitAfn), money(row.outstandingAfn)])}
+        rows={customers.map((row) => [row.code, row.companyName, row.customerType, moneyCell(row.creditLimitAfn), moneyCell(row.outstandingAfn)])}
       />
       <Rows
+        tableId="tonnage-contracts" name="Tonnage contracts" numericColumns={[3, 4, 5]}
         headers={["Contract", "Buyer", "Grade", "Contracted", "Delivered", "Price"]}
-        rows={contracts.map((row) => [row.contractCode, row.customerName, row.saltGrade, String(row.contractedMt), String(row.deliveredMt), money(row.tierPriceAfnPerMt)])}
+        rows={contracts.map((row) => [row.contractCode, row.customerName, row.saltGrade, row.contractedMt, row.deliveredMt, moneyCell(row.tierPriceAfnPerMt)])}
       />
     </Page>
   );
@@ -334,8 +337,9 @@ function QcPage({ canProcess, qcLabTests, onRun }: ParityProps) {
         </Form>
       ) : <Locked />}
       <Rows
+        tableId="quality-lab" name="QC lab tests" numericColumns={[3, 4, 5]}
         headers={["Test", "Batch", "Grade", "NaCl", "Moisture", "Iodine", "Result"]}
-        rows={qcLabTests.map((row) => [row.testCode, row.batchCode, row.saltGrade, String(row.naClPurityPct), String(row.moisturePct), String(row.iodinePpm), row.status])}
+        rows={qcLabTests.map((row) => [row.testCode, row.batchCode, row.saltGrade, row.naClPurityPct, row.moisturePct, row.iodinePpm, row.status])}
       />
     </Page>
   );
@@ -363,7 +367,7 @@ function StoresPage({ canInventory, consumables, onRun }: ParityProps) {
         </Form>
       ) : <Locked />}
       <div className="overflow-auto">
-        <table className="w-full text-xs">
+        <DataTable tableId="consumables" name="Consumables and spare parts" numericColumns={[2, 3]} actionColumns={[4]} className="w-full text-xs">
           <thead>
             <tr className="text-left" style={{ color: "var(--text-secondary)" }}>
               <th className="py-1 pr-3">SKU</th>
@@ -378,7 +382,7 @@ function StoresPage({ canInventory, consumables, onRun }: ParityProps) {
               <tr key={row.skuCode} className="border-t" style={{ borderColor: "var(--border)" }}>
                 <td className="py-1.5 pr-3 mono">{row.skuCode}</td>
                 <td className="py-1.5 pr-3">{row.itemName}</td>
-                <td className="py-1.5 pr-3" style={{ color: row.stockQty <= row.reorderLevel ? "var(--danger, #f43f5e)" : undefined }}>{row.stockQty} {row.unit}</td>
+                <td data-value={row.stockQty} className="py-1.5 pr-3" style={{ color: row.stockQty <= row.reorderLevel ? "var(--danger, #f43f5e)" : undefined }}>{row.stockQty} {row.unit}</td>
                 <td className="py-1.5 pr-3">{row.reorderLevel}</td>
                 <td className="py-1.5 text-right space-x-1">
                   {canInventory ? (
@@ -391,8 +395,7 @@ function StoresPage({ canInventory, consumables, onRun }: ParityProps) {
               </tr>
             ))}
           </tbody>
-        </table>
-        {consumables.length === 0 ? <Empty /> : null}
+        </DataTable>
       </div>
     </Page>
   );
@@ -423,7 +426,7 @@ function ExportsPage({ canExport, customers, tickets = [], exportShipments, onRu
       </Form>
       ) : <Locked />}
       <div className="overflow-auto">
-        <table className="w-full text-xs">
+        <DataTable tableId="export-shipments" name="Export shipments" numericColumns={[2]} actionColumns={[4]} className="w-full text-xs">
           <thead>
             <tr className="text-left" style={{ color: "var(--text-secondary)" }}>
               <th className="py-1 pr-3">Shipment</th>
@@ -448,8 +451,7 @@ function ExportsPage({ canExport, customers, tickets = [], exportShipments, onRu
               </tr>
             ))}
           </tbody>
-        </table>
-        {exportShipments.length === 0 ? <Empty /> : null}
+        </DataTable>
       </div>
     </Page>
   );
@@ -485,12 +487,14 @@ function AccountingPage({ canFinance, glAccounts, journals, onRun }: ParityProps
         <Stat label="Expenses" value={money(expense)} />
       </div>
       <Rows
+        tableId="chart-of-accounts" name="Chart of accounts" numericColumns={[3, 4]}
         headers={["Account", "Name", "Type", "Debit", "Credit"]}
-        rows={glAccounts.map((row) => [row.code, row.name, row.accountType, money(row.debitAfn), money(row.creditAfn)])}
+        rows={glAccounts.map((row) => [row.code, row.name, row.accountType, moneyCell(row.debitAfn), moneyCell(row.creditAfn)])}
       />
       <Rows
+        tableId="journal-entries" name="Journal entries" numericColumns={[3]}
         headers={["Journal", "Debit", "Credit", "Amount", "Memo"]}
-        rows={journals.slice(0, 40).map((row) => [row.entryNumber, row.debitAccountCode, row.creditAccountCode, money(row.amountAfn), row.memo])}
+        rows={journals.map((row) => [row.entryNumber, row.debitAccountCode, row.creditAccountCode, moneyCell(row.amountAfn), row.memo])}
       />
     </Page>
   );
@@ -522,8 +526,9 @@ function ExpensesPage({ canFinance, glAccounts, mineExpenses, onRun }: ParityPro
         </Form>
       ) : <Locked />}
       <Rows
+        tableId="mine-expenses" name="Mine expenses" numericColumns={[3]}
         headers={["Code", "Category", "Payee", "Amount", "Account"]}
-        rows={mineExpenses.slice(0, 40).map((row) => [row.expenseCode, row.category, row.payee, money(row.amountAfn), row.paymentAccountCode])}
+        rows={mineExpenses.map((row) => [row.expenseCode, row.category, row.payee, moneyCell(row.amountAfn), row.paymentAccountCode])}
       />
     </Page>
   );
@@ -555,7 +560,7 @@ function SuppliersPage({ canFinance, supplierBills, onRun }: ParityProps) {
         </>
       ) : <Locked />}
       <div className="overflow-auto">
-        <table className="w-full text-xs">
+        <DataTable tableId="supplier-bills" name="Supplier bills" numericColumns={[2]} className="w-full text-xs">
           <thead>
             <tr className="text-left" style={{ color: "var(--text-secondary)" }}>
               <th className="py-1 pr-3">Bill</th>
@@ -569,13 +574,12 @@ function SuppliersPage({ canFinance, supplierBills, onRun }: ParityProps) {
               <tr key={row.billNumber} className="border-t" style={{ borderColor: "var(--border)" }}>
                 <td className="py-1.5 pr-3 mono">{row.billNumber}</td>
                 <td className="py-1.5 pr-3">{row.supplierName}</td>
-                <td className="py-1.5 pr-3">{money(row.amountAfn)}</td>
+                <td data-value={row.amountAfn} className="py-1.5 pr-3">{money(row.amountAfn)}</td>
                 <td className="py-1.5 pr-3">{row.status}{row.paymentRef ? ` · ${row.paymentRef}` : ""}</td>
               </tr>
             ))}
           </tbody>
-        </table>
-        {supplierBills.length === 0 ? <Empty /> : null}
+        </DataTable>
       </div>
     </Page>
   );
@@ -606,7 +610,7 @@ function ObligationsPage({ canFinance, glAccounts, governmentObligations, onRun 
         </Form>
       ) : <Locked />}
       <div className="overflow-auto">
-        <table className="w-full text-xs">
+        <DataTable tableId="government-obligations" name="Government obligations" numericColumns={[2, 3]} actionColumns={[5]} className="w-full text-xs">
           <thead>
             <tr className="text-left" style={{ color: "var(--text-secondary)" }}>
               <th className="py-1 pr-3">Code</th>
@@ -622,8 +626,8 @@ function ObligationsPage({ canFinance, glAccounts, governmentObligations, onRun 
               <tr key={row.obligationCode} className="border-t" style={{ borderColor: "var(--border)" }}>
                 <td className="py-1.5 pr-3 mono">{row.obligationCode}</td>
                 <td className="py-1.5 pr-3">{row.title}<div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{row.ministryOrAgency}</div></td>
-                <td className="py-1.5 pr-3">{money(row.budgetOrDueAfn)}</td>
-                <td className="py-1.5 pr-3">{money(row.paidOrSpentAfn)}</td>
+                <td data-value={row.budgetOrDueAfn} className="py-1.5 pr-3">{money(row.budgetOrDueAfn)}</td>
+                <td data-value={row.paidOrSpentAfn} className="py-1.5 pr-3">{money(row.paidOrSpentAfn)}</td>
                 <td className="py-1.5 pr-3">{row.status}</td>
                 <td className="py-1.5 text-right">
                   {canFinance && row.status !== "COMPLETED" ? (
@@ -639,8 +643,7 @@ function ObligationsPage({ canFinance, glAccounts, governmentObligations, onRun 
               </tr>
             ))}
           </tbody>
-        </table>
-        {governmentObligations.length === 0 ? <Empty /> : null}
+        </DataTable>
       </div>
     </Page>
   );
@@ -721,24 +724,25 @@ function Select({ label, value, options, onChange }: { label: string; value: str
   );
 }
 
-function Rows({ headers, rows }: { headers: string[]; rows: string[][] }) {
+type ReportCell = string | number | { value: number; display: string };
+
+function Rows({ tableId, name, headers, rows, numericColumns }: { tableId: string; name: string; headers: string[]; rows: ReportCell[][]; numericColumns: number[] }) {
   return (
     <div className="surface overflow-auto">
-      <table className="w-full text-xs">
+      <DataTable tableId={tableId} name={name} numericColumns={numericColumns} className="w-full text-xs">
         <thead>
           <tr className="text-left" style={{ color: "var(--text-secondary)" }}>
             {headers.map((header) => <th key={header} className="px-3 py-2 font-medium">{header}</th>)}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => (
-            <tr key={`${row[0]}-${index}`} className="border-t" style={{ borderColor: "var(--border)" }}>
-              {row.map((cell, cellIndex) => <td key={cellIndex} className="px-3 py-1.5">{cell}</td>)}
+          {rows.map((row) => (
+            <tr key={String(row[0])} className="border-t" style={{ borderColor: "var(--border)" }}>
+              {row.map((cell, cellIndex) => <td key={cellIndex} data-value={typeof cell === "object" ? cell.value : cell} className="px-3 py-1.5">{typeof cell === "object" ? cell.display : cell}</td>)}
             </tr>
           ))}
         </tbody>
-      </table>
-      {rows.length === 0 ? <Empty /> : null}
+      </DataTable>
     </div>
   );
 }
@@ -752,10 +756,6 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Empty() {
-  return <p className="px-3 py-4 text-xs" style={{ color: "var(--text-secondary)" }}>No records yet.</p>;
-}
-
 function Locked() {
   return <p className="text-xs" style={{ color: "var(--text-secondary)" }}>Your role cannot change this page.</p>;
 }
@@ -766,4 +766,8 @@ function accountOptions(accounts: GlAccount[]) {
 
 function money(value: number) {
   return `${Math.round(value).toLocaleString("en-US")} ؋`;
+}
+
+function moneyCell(value: number) {
+  return { value, display: money(value) };
 }

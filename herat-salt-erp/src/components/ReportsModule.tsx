@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
+import { DataTable } from "@/components/DataTable";
 import { Lock } from "lucide-react";
 import {
   CustomerAccount,
@@ -39,7 +40,6 @@ export function ReportsModule({
   mineExpenses,
 }: ReportsModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
-  const [query, setQuery] = useState("");
 
   const sales = useMemo(() => {
     const rows = new Map<string, { buyer: string; loads: number; netKg: number; valueAfn: number }>();
@@ -69,18 +69,6 @@ export function ReportsModule({
     }
     return [...rows.values()].sort((a, b) => b.amountAfn - a.amountAfn);
   }, [mineExpenses]);
-
-  const filteredExpenses = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const rows = needle
-      ? mineExpenses.filter((expense) =>
-          `${expense.payee} ${expense.description} ${expense.category} ${expense.receiptRef}`
-            .toLowerCase()
-            .includes(needle)
-        )
-      : mineExpenses;
-    return rows.slice(0, 80);
-  }, [mineExpenses, query]);
 
   if (!perms.canViewFinancials) {
     return (
@@ -118,7 +106,7 @@ export function ReportsModule({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="surface overflow-hidden">
           <Header title="Dispatched salt by buyer" />
-          <table className="w-full text-start text-xs">
+          <DataTable tableId="buyer-dispatch-report" name="Dispatched salt by buyer" numericColumns={[1, 2, 3]} className="w-full text-start text-xs">
             <thead>
               <tr style={{ color: "var(--text-muted)" }}>
                 <th className="px-4 py-2 font-medium">Buyer</th>
@@ -132,17 +120,17 @@ export function ReportsModule({
                 <tr key={row.buyer} style={{ borderTop: "1px solid var(--border-hair)" }}>
                   <td className="px-4 py-2">{row.buyer}</td>
                   <td className="px-4 py-2 mono">{row.loads}</td>
-                  <td className="px-4 py-2 mono">{formatNumber(row.netKg / 1000, 2)}</td>
-                  <td className="px-4 py-2 mono">{formatNumber(row.valueAfn, 0)} ؋</td>
+                  <td data-value={row.netKg / 1000} className="px-4 py-2 mono">{formatNumber(row.netKg / 1000, 2)}</td>
+                  <td data-value={row.valueAfn} className="px-4 py-2 mono">{formatNumber(row.valueAfn, 0)} ؋</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
 
         <div className="surface overflow-hidden">
           <Header title="Financial reports by category" />
-          <table className="w-full text-start text-xs">
+          <DataTable tableId="expense-category-report" name="Financial reports by category" numericColumns={[1, 2]} className="w-full text-start text-xs">
             <thead>
               <tr style={{ color: "var(--text-muted)" }}>
                 <th className="px-4 py-2 font-medium">Report</th>
@@ -155,11 +143,11 @@ export function ReportsModule({
                 <tr key={row.category} style={{ borderTop: "1px solid var(--border-hair)" }}>
                   <td className="px-4 py-2">{CATEGORY_LABELS[row.category] || row.category}</td>
                   <td className="px-4 py-2 mono">{row.count}</td>
-                  <td className="px-4 py-2 mono">{formatNumber(row.amountAfn, 0)} ؋</td>
+                  <td data-value={row.amountAfn} className="px-4 py-2 mono">{formatNumber(row.amountAfn, 0)} ؋</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 
@@ -171,15 +159,9 @@ export function ReportsModule({
           <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
             Report lines
           </span>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search payee, description, receipt"
-            className="field text-xs w-full sm:w-72"
-          />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+          <DataTable tableId="expense-report-lines" name="Report lines" numericColumns={[4]} dateColumns={[0]} className="w-full text-start text-xs">
             <thead>
               <tr style={{ color: "var(--text-muted)" }}>
                 <th className="px-4 py-2 font-medium">Date</th>
@@ -190,9 +172,9 @@ export function ReportsModule({
               </tr>
             </thead>
             <tbody>
-              {filteredExpenses.map((expense) => (
-                <tr key={expense.expenseCode} style={{ borderTop: "1px solid var(--border-hair)" }}>
-                  <td className="px-4 py-2 mono whitespace-nowrap">
+              {mineExpenses.map((expense) => (
+                <tr key={expense.expenseCode} data-search={`${expense.receiptRef} ${expense.category} ${expense.expenseCode}`} style={{ borderTop: "1px solid var(--border-hair)" }}>
+                  <td data-value={expense.recordedAt} className="px-4 py-2 mono whitespace-nowrap">
                     {expense.recordedAt.slice(0, 10)}
                   </td>
                   <td className="px-4 py-2 whitespace-nowrap">
@@ -200,13 +182,13 @@ export function ReportsModule({
                   </td>
                   <td className="px-4 py-2">{expense.payee}</td>
                   <td className="px-4 py-2">{expense.description}</td>
-                  <td className="px-4 py-2 mono whitespace-nowrap">
+                  <td data-value={expense.amountAfn} className="px-4 py-2 mono whitespace-nowrap">
                     {formatNumber(expense.amountAfn, 0)} ؋
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
     </div>

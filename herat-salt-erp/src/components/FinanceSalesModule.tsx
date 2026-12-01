@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import { Download, Landmark, Lock, Plus, Wallet } from "lucide-react";
 import {
   CurrencyCode,
@@ -340,7 +341,7 @@ export function FinanceSalesModule({
           <span>{t2.finance.ledgerTitle}</span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+          <DataTable tableId="financial-ledger" name={t2.finance.ledgerTitle} numericColumns={[4]} className="w-full text-start text-xs">
             <thead>
               <tr
                 style={{
@@ -372,7 +373,7 @@ export function FinanceSalesModule({
                       ? `${f.hawalaSarafName} (${f.hawalaCode})`
                       : f.bankRef || "CASH-DESK"}
                   </td>
-                  <td className="px-4 py-3 text-end mono font-semibold">
+                  <td data-value={currency === "USD" ? f.amountAfnEquiv / f.lockedUsdToAfn : f.amountAfnEquiv} className="px-4 py-3 text-end mono font-semibold">
                     {formatCurrency(f.amountAfnEquiv, currency, f.lockedUsdToAfn)}
                     <span className="block text-[10px]" style={{ color: "var(--text-muted)" }}>
                       ({f.amount} {f.currency} @ {f.lockedUsdToAfn})
@@ -381,7 +382,7 @@ export function FinanceSalesModule({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 
@@ -398,7 +399,7 @@ export function FinanceSalesModule({
           <span>{t2.finance.mompTitle}</span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+          <DataTable tableId="royalty-assessments" name={t2.finance.mompTitle} numericColumns={[1, 2, 4]} actionColumns={[5]} className="w-full text-start text-xs">
             <thead>
               <tr
                 style={{
@@ -422,16 +423,16 @@ export function FinanceSalesModule({
                   style={{ borderBottom: "1px solid var(--border-hair)" }}
                 >
                   <td className="px-4 py-3 font-medium">{r.periodLabel}</td>
-                  <td className="px-4 py-3 text-end mono">
+                  <td data-value={r.extractedMt} className="px-4 py-3 text-end mono">
                     {formatNumber(r.extractedMt, 1)}
                   </td>
-                  <td className="px-4 py-3 text-end mono">
+                  <td data-value={r.exportedMt} className="px-4 py-3 text-end mono">
                     {formatNumber(r.exportedMt, 1)}
                   </td>
                   <td className="px-4 py-3 mono" style={{ color: "var(--text-muted)" }}>
                     {r.customsBorderRef}
                   </td>
-                  <td className="px-4 py-3 text-end mono font-semibold">
+                  <td data-value={currency === "USD" ? r.totalRoyaltyAfn / usdToAfn : r.totalRoyaltyAfn} className="px-4 py-3 text-end mono font-semibold">
                     {formatCurrency(r.totalRoyaltyAfn, currency, usdToAfn)}
                   </td>
                   <td className="px-4 py-3 text-end">
@@ -458,7 +459,7 @@ export function FinanceSalesModule({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
       {/* Long-Term Tonnage Contracts & Automated Invoices */}

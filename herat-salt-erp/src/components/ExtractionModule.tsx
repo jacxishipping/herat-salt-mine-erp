@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import { Fuel, Mountain, Plus } from "lucide-react";
 import {
   ExtractionLog,
@@ -349,7 +350,7 @@ export function ExtractionModule({
       {/* Extraction Table */}
       <div className="surface overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+          <DataTable tableId="extraction-logs" name={t.nav.extraction} numericColumns={[5, 6]} className="w-full text-start text-xs">
             <thead>
               <tr
                 style={{
@@ -392,10 +393,10 @@ export function ExtractionModule({
                   <td className="px-4 py-3 mono" style={{ color: "var(--text-muted)" }}>
                     {log.equipmentCode} ({log.engineHoursDelta} {t.common.hours})
                   </td>
-                  <td className="px-4 py-3 text-end mono font-semibold">
+                  <td data-value={log.rawTonnageMt} className="px-4 py-3 text-end mono font-semibold">
                     {formatNumber(log.rawTonnageMt, 1)} {t.common.mt}
                   </td>
-                  <td className="px-4 py-3 text-end mono">
+                  <td data-value={log.fuelUsedL} className="px-4 py-3 text-end mono">
                     <span className="inline-flex items-center gap-1 text-amber-400">
                       <Fuel className="h-3 w-3" />
                       {log.fuelUsedL} {t.common.liters}
@@ -418,7 +419,7 @@ export function ExtractionModule({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
       {/* Fleet Preventive Maintenance & Breakdown Downtime */}
@@ -437,7 +438,7 @@ export function ExtractionModule({
             </span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-start text-xs">
+            <DataTable tableId="fleet-maintenance" name="Fleet maintenance" numericColumns={[1, 2, 3]} actionColumns={[5]} className="w-full text-start text-xs">
               <thead>
                 <tr
                   style={{
@@ -516,7 +517,7 @@ export function ExtractionModule({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         </div>
       )}

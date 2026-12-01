@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import { QRCodeSVG } from "qrcode.react";
 import {
   AlertTriangle,
   Printer,
   QrCode,
   Scale,
-  Search,
   ShieldAlert,
   X,
 } from "lucide-react";
@@ -78,7 +78,6 @@ export function WeighbridgeModule({
   const [scaleStatus, setScaleStatus] = useState<string | null>(null);
 
   // Full DataTable search + chip filter
-  const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | TicketStatus>("ALL");
 
   // Form State
@@ -136,18 +135,8 @@ export function WeighbridgeModule({
   );
 
   const filteredTickets = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return tickets.filter((tk) => {
-      if (statusFilter !== "ALL" && tk.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        tk.ticketNumber.toLowerCase().includes(q) ||
-        tk.truckPlate.toLowerCase().includes(q) ||
-        tk.counterpartyName.toLowerCase().includes(q) ||
-        tk.driverName.toLowerCase().includes(q)
-      );
-    });
-  }, [tickets, searchQuery, statusFilter]);
+    return tickets.filter((tk) => statusFilter === "ALL" || tk.status === statusFilter);
+  }, [tickets, statusFilter]);
 
   const knownPlates = uniqueValues(tickets.map((ticket) => ticket.truckPlate));
   const knownDrivers = uniqueValues(tickets.map((ticket) => ticket.driverName));
@@ -574,28 +563,16 @@ export function WeighbridgeModule({
 
       {/* Full DataTable Card */}
       <div className="surface overflow-hidden">
-        {/* Toolbar: Search + Filter Chips */}
+        {/* Quick status filters */}
         <div
           className="p-3.5 flex flex-wrap items-center justify-between gap-3"
           style={{ borderBottom: "1px solid var(--border-hair)" }}
         >
-          <div className="relative w-full sm:w-64">
-            <Search
-              className="h-3.5 w-3.5 absolute start-3 top-1/2 -translate-y-1/2"
-              style={{ color: "var(--text-muted)" }}
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search ticket, plate, buyer..."
-              className="field w-full ps-8"
-            />
-          </div>
           <div className="flex items-center gap-1">
             {(["ALL", "ACTIVE", "VOID_PENDING", "VOIDED"] as const).map((st) => (
               <button
                 key={st}
+                aria-pressed={statusFilter === st}
                 onClick={() => setStatusFilter(st)}
                 className={`chip ${statusFilter === st ? "active" : ""}`}
               >
@@ -612,7 +589,7 @@ export function WeighbridgeModule({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+          <DataTable key={perms.canViewFinancials ? "finance" : "operations"} tableId="weighbridge-tickets" name={t.nav.weighbridge} numericColumns={perms.canViewFinancials ? [5, 6] : [5]} actionColumns={[perms.canViewFinancials ? 8 : 7]} className="w-full text-start text-xs">
             <thead>
               <tr
                 style={{
@@ -672,15 +649,15 @@ export function WeighbridgeModule({
                     <td className="px-4 py-3" style={{ color: "var(--text-secondary)" }}>
                       {t.destinations[tk.destinationType]}
                     </td>
-                    <td className="px-4 py-3 text-end mono font-semibold">
+                    <td data-value={tk.netWeightKg} className="px-4 py-3 text-end mono font-semibold">
                       {formatNumber(tk.netWeightKg, 0)} {t.common.kg}
                     </td>
                     {perms.canViewFinancials && (
-                      <td className="px-4 py-3 text-end mono">
+                      <td data-value={currency === "USD" ? valueAfn / tk.lockedUsdToAfn : valueAfn} className="px-4 py-3 text-end mono">
                         {formatCurrency(valueAfn, currency, tk.lockedUsdToAfn)}
                       </td>
                     )}
-                    <td className="px-4 py-3">
+                    <td data-value={tk.status} data-search={tk.status === "ACTIVE" ? t.common.active : tk.status === "VOID_PENDING" ? t.common.voidPending : t.common.voided} className="px-4 py-3">
                       <StatusBadge status={tk.status} t={t} />
                     </td>
                     <td className="px-4 py-3 text-end">
@@ -715,7 +692,7 @@ export function WeighbridgeModule({
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 

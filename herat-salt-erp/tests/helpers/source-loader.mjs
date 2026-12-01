@@ -67,11 +67,16 @@ export function loadSources({ state = fixture(), pool = null, mocks = {}, realMi
     const source = fs.readFileSync(filename, "utf8");
     const { outputText } = ts.transpileModule(source, {
       fileName: filename,
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
     });
     const localRequire = (specifier) => {
       if (Object.hasOwn(overrides, specifier)) return overrides[specifier];
-      if (specifier.startsWith("@/")) return load(`${specifier.slice(2)}.ts`);
+      if (specifier.startsWith("@/")) {
+        const relative = specifier.slice(2);
+        const extension = [".ts", ".tsx"].find((suffix) => fs.existsSync(path.join(projectRoot, "src", relative + suffix)));
+        if (!extension) throw new Error(`Source module not found: ${specifier}`);
+        return load(relative + extension);
+      }
       return require(specifier);
     };
     const wrapper = vm.runInContext(`(function(exports, require, module, __filename, __dirname) {${outputText}\n})`, context, { filename });
