@@ -51,6 +51,10 @@ dotnet test herat-salt-erp-win.tests\HeratSaltErp.Tests.csproj --configuration R
 
 Desktop regression tests cover hardware read failure, explicit simulation, and independent buyer/destination cache fields. Build outputs remain under the ignored `bin` and `obj` directories.
 
+## Advanced desktop tables
+
+All 28 Windows WPF data grids share global search, per-column text filters, a visible **Reset** control, and English/Dari/Pashto labels. Search and column filters compose with existing weighbridge status and journal account filters. Each grid uses an independent collection view, so filtering does not mutate or cross-filter shared source collections.
+
 ## Advanced web tables
 
 All 23 web tables share search, stable three-state sorting, per-column text/number/date filters, pagination, column visibility, row selection, and compact/comfortable density. Sticky headers and a contained scroll area keep wide tables usable. Table controls follow the selected English, Dari, or Pashto language and support keyboard navigation and RTL layouts.
