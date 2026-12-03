@@ -147,7 +147,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _isDarkTheme = value;
             App.ApplyTheme(value);
             OnPropertyChanged();
-            ShowToast(value ? "Switched to Dark Mode" : "Switched to Light Mode");
+            ShowToast(value ? Strings["ThemeSwitchedDark"] : Strings["ThemeSwitchedLight"]);
         }
     }
 
@@ -161,7 +161,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             RefreshCurrentStrings();
             OnPropertyChanged();
             OnPropertyChanged(nameof(WindowFlowDirection));
-            OnPropertyChanged(nameof(ActiveBreadcrumb));
         }
     }
 
@@ -222,7 +221,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsTranslationEditorReadOnly));
             CommandManager.InvalidateRequerySuggested();
             RefreshKpis();
-            ShowToast($"Active Role: {value}");
+            ShowToast(LocalizationService.FormatTemplate(
+                Strings["ActiveRoleToast"],
+                new Dictionary<string, string> { ["role"] = GetRoleLabel(value) }));
         }
     }
 
@@ -241,6 +242,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             _isAuthenticated = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(OperatorButtonLabel));
             OnPropertyChanged(nameof(OperatorRoleLabel));
             OnPropertyChanged(nameof(CanViewFinancials));
             OnPropertyChanged(nameof(CannotViewFinancials));
@@ -253,9 +255,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
             CommandManager.InvalidateRequerySuggested();
         }
     }
-    public string OperatorRoleLabel => IsAuthenticated ? ActiveRole.ToString() : "Signed out";
+    public string OperatorRoleLabel => IsAuthenticated ? GetRoleLabel(ActiveRole) : Strings["SignedOut"];
     private string _operatorBadge = "Not signed in";
-    public string OperatorBadge { get => _operatorBadge; set { _operatorBadge = value; OnPropertyChanged(); } }
+    private string _offlineOperatorEmail = "";
+    public string OperatorBadge { get => _operatorBadge; set { _operatorBadge = value; OnPropertyChanged(); OnPropertyChanged(nameof(OperatorButtonLabel)); } }
+    public string OperatorButtonLabel => !IsAuthenticated
+        ? Strings["NotSignedIn"]
+        : !string.IsNullOrEmpty(_offlineOperatorEmail)
+            ? LocalizationService.FormatTemplate(
+                Strings["OfflineOperatorBadge"],
+                new Dictionary<string, string> { ["email"] = _offlineOperatorEmail })
+            : OperatorBadge;
 
     private bool _isOfflineMode;
     public bool IsOfflineMode
@@ -267,7 +277,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(ConnectionStatusText));
             if (!value) _ = SyncOfflineQueueAsync();
-            else ShowToast("Offline Mine Mode active — queuing locally");
+            else ShowToast(Strings["OfflineModeActivated"]);
         }
     }
 
@@ -294,6 +304,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _ => Strings["NavDashboard"]
     };
 
+    private string GetRoleLabel(UserRole role) => Strings[role switch
+    {
+        UserRole.MINE_OWNER => "RoleMineOwner",
+        UserRole.SITE_OPS_MANAGER => "RoleSiteOpsManager",
+        UserRole.WEIGHBRIDGE_CLERK => "RoleWeighbridgeClerk",
+        UserRole.WAREHOUSE_OFFICER => "RoleWarehouseOfficer",
+        UserRole.FINANCE_OFFICER => "RoleFinanceOfficer",
+        UserRole.HSE_COMPLIANCE_OFFICER => "RoleHseComplianceOfficer",
+        _ => throw new ArgumentOutOfRangeException(nameof(role), role, null)
+    }];
+
     // RBAC
     public bool CanViewFinancials => IsAuthenticated && ActiveRole is UserRole.MINE_OWNER or UserRole.FINANCE_OFFICER;
     public bool CannotViewFinancials => !CanViewFinancials;
@@ -310,18 +331,38 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string KpiDispatchedText => $"{WeighbridgeTickets.Where(t => t.Status == "ACTIVE").Sum(t => t.NetWeightKg) / 1000.0:F2} MT";
     public string KpiRevenueText => CanViewFinancials
         ? FormatMoney(WeighbridgeTickets.Where(t => t.Status == "ACTIVE").Sum(t => (t.NetWeightKg / 1000.0) * t.UnitPriceAfnPerMt))
-        : "RBAC Restricted";
-    public string KpiRoyaltyText => $"MoMP Royalty: {FormatMoney(ExtractionLogs.Sum(x => x.RawTonnageMt) * SettingsMompRoyaltyRate)}";
+        : Strings["KpiRevenueRestricted"];
+    public string KpiRoyaltyText => LocalizationService.FormatTemplate(
+        Strings["DashboardRoyaltyTemplate"],
+        new Dictionary<string, string>
+        {
+            ["label"] = Strings["KpiRoyalty"],
+            ["amount"] = FormatMoney(ExtractionLogs.Sum(x => x.RawTonnageMt) * SettingsMompRoyaltyRate)
+        });
     public string KpiFuelText
     {
         get
         {
             var tons = ExtractionLogs.Sum(x => x.RawTonnageMt);
             var fuel = ExtractionLogs.Sum(x => x.FuelUsedL);
-            return tons > 0 ? $"{fuel / tons:F2} L/MT ({fuel:N0} L)" : "0 L/MT";
+            return tons > 0
+                ? LocalizationService.FormatTemplate(
+                    Strings["KpiFuelTemplate"],
+                    new Dictionary<string, string>
+                    {
+                        ["efficiency"] = $"{fuel / tons:F2}",
+                        ["total"] = $"{fuel:N0}"
+                    })
+                : Strings["KpiFuelEmpty"];
         }
     }
-    public string PendingSyncLabel => $"{Strings["SyncNow"]} ({PendingSyncCount})";
+    public string PendingSyncLabel => LocalizationService.FormatTemplate(
+        Strings["PendingSyncLabelTemplate"],
+        new Dictionary<string, string>
+        {
+            ["label"] = Strings["SyncNow"],
+            ["count"] = PendingSyncCount.ToString()
+        });
     public int PendingSyncCount =>
         WeighbridgeTickets.Count(t => t.SyncState == "PENDING_SYNC") +
         ExtractionLogs.Count(e => e.SyncState == "PENDING_SYNC") +
@@ -716,6 +757,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SettingsBaudRate = _snapshot.Settings.BaudRate;
         SettingsSyncUrl = _snapshot.Settings.SyncApiBaseUrl;
         RefreshTranslationRows();
+        RefreshCurrentStrings();
 
         Zones = new(_snapshot.Zones);
         FleetAssets = new(_snapshot.FleetAssets);
@@ -825,7 +867,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var password = LoginPassword;
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
         {
-            ShowToast("Email and password are required.");
+            ShowToast(Strings["EmailAndPasswordRequired"]);
             return;
         }
 
@@ -834,18 +876,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var session = await _dataService.LoginAsync(SettingsSyncUrl, email, password);
             if (session is null)
             {
-                ShowToast("The server rejected that email or password.");
+                ShowToast(Strings["LoginServerRejected"]);
                 return;
             }
             _dataService.CacheOfflineCredential(email, password, session.FullName, session.Role);
             _dataService.SignedInEmail = email;
             _dataService.SignedInRole = session.Role;
             _dataService.SealJwtTokenDpapi(session.Token);
+            _offlineOperatorEmail = "";
             ActiveRole = session.Role;
             IsAuthenticated = true;
             OperatorBadge = session.FullName;
             IsLoginOpen = false;
-            ShowToast($"Signed in as {session.FullName}");
+            ShowToast(LocalizationService.FormatTemplate(
+                Strings["LoginSignedIn"],
+                new Dictionary<string, string> { ["name"] = session.FullName }));
             return;
         }
         catch
@@ -858,42 +903,46 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (!postgres.Accepted)
             {
-                ShowToast("Invalid operator email or password.");
+                ShowToast(Strings["LoginInvalidCredentials"]);
                 return;
             }
             _dataService.CacheOfflineCredential(email, password, postgres.FullName, postgres.Role);
             _dataService.ClearJwtToken();
             _dataService.SignedInEmail = email;
             _dataService.SignedInRole = postgres.Role;
+            _offlineOperatorEmail = "";
             ActiveRole = postgres.Role;
             IsAuthenticated = true;
             OperatorBadge = postgres.FullName;
             IsLoginOpen = false;
-            ShowToast($"Signed in as {postgres.FullName}. The API is unreachable, so sync stays queued.");
+            ShowToast(LocalizationService.FormatTemplate(
+                Strings["LoginSignedInOfflineApi"],
+                new Dictionary<string, string> { ["name"] = postgres.FullName }));
             return;
         }
 
         var offlineSession = _dataService.VerifyOfflineCredential(email, password);
         if (offlineSession is null)
         {
-            ShowToast("API unreachable. This device has no valid offline sign-in for that account.");
+            ShowToast(Strings["LoginOfflineUnavailable"]);
             return;
         }
         _dataService.SignedInEmail = email;
         _dataService.SignedInRole = offlineSession.Role;
         _dataService.ClearJwtToken();
+        _offlineOperatorEmail = email;
         ActiveRole = offlineSession.Role;
         IsAuthenticated = true;
         OperatorBadge = $"Offline: {email}";
         IsLoginOpen = false;
-        ShowToast("Signed in using this device's expiring offline credential. Sync remains queued.");
+        ShowToast(Strings["LoginOfflineSuccess"]);
     }
 
     private bool RequireSignIn()
     {
         if (IsAuthenticated) return true;
         IsLoginOpen = true;
-        ShowToast("Sign in before recording mine operations.");
+        ShowToast(Strings["SignInRequired"]);
         return false;
     }
 
@@ -1302,6 +1351,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         };
         Strings = LocalizationService.ApplyOverrides(LocalizationService.GetStrings(CurrentLang), overrides);
         OnPropertyChanged(nameof(Strings));
+        OnPropertyChanged(nameof(ActiveBreadcrumb));
+        OnPropertyChanged(nameof(OperatorRoleLabel));
+        OnPropertyChanged(nameof(OperatorButtonLabel));
+        OnPropertyChanged(nameof(ConnectionStatusText));
+        OnPropertyChanged(nameof(PendingSyncLabel));
+        OnPropertyChanged(nameof(KpiRevenueText));
+        OnPropertyChanged(nameof(KpiRoyaltyText));
+        OnPropertyChanged(nameof(KpiFuelText));
     }
 
     private void RefreshTranslationRows()

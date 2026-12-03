@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:HeratSaltErp.Converters"
-        Title="Herat Salt Mine ERP — Ghoryan &amp; Kuhsan Operations (Windows C#)"
+        Title="{Binding Strings[WindowTitle]}"
         Width="1400" Height="880" MinWidth="1080" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgMainBrush}"
@@ -37,13 +37,13 @@
 
                 <!-- DPAPI Operator Login + Site Sync Link -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                    <Button Content="{Binding OperatorBadge}" Command="{Binding OpenLoginCommand}"
+                    <Button Content="{Binding OperatorButtonLabel}" Command="{Binding OpenLoginCommand}"
                             Tag="&#xE72E;" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,0,8" />
 
                     <Border Style="{StaticResource SurfaceCardStyle}" Padding="12">
                         <StackPanel>
                             <Grid Margin="0,0,0,4">
-                                <TextBlock Text="Site Sync Link" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding Strings[SiteSyncLink]}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Ellipse Width="8" Height="8" Fill="{DynamicResource SuccessBrush}" HorizontalAlignment="Right" />
                             </Grid>
                             <TextBlock Text="{Binding ConnectionStatusText}" FontSize="12" FontWeight="SemiBold"
@@ -63,7 +63,7 @@
                 <!-- SCROLLABLE NAVIGATION WITH SEGOE MDL2 VECTOR ICONS -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <TextBlock Text="OPERATIONS" Style="{StaticResource SectionHeaderStyle}" Margin="10,0,0,6" />
+                        <TextBlock Text="{Binding Strings[NavSectionOperations]}" Style="{StaticResource SectionHeaderStyle}" Margin="10,0,0,6" />
                         <StackPanel Margin="0,0,0,12">
                             <RadioButton GroupName="Nav" IsChecked="True" Style="{StaticResource NavRadioStyle}" Tag="&#xE80F;"
                                          Content="{Binding Strings[NavDashboard]}" Command="{Binding SelectTabCommand}" CommandParameter="Dashboard" />
@@ -79,7 +79,7 @@
                                          Content="{Binding Strings[NavStores]}" Command="{Binding SelectTabCommand}" CommandParameter="Stores" />
                         </StackPanel>
 
-                        <TextBlock Text="COMMERCIAL &amp; EXPORTS" Style="{StaticResource SectionHeaderStyle}" Margin="10,0,0,6" />
+                        <TextBlock Text="{Binding Strings[NavSectionCommercial]}" Style="{StaticResource SectionHeaderStyle}" Margin="10,0,0,6" />
                         <StackPanel Margin="0,0,0,12">
                             <RadioButton GroupName="Nav" Style="{StaticResource NavRadioStyle}" Tag="&#xE8C7;"
                                          Content="{Binding Strings[NavSales]}" Command="{Binding SelectTabCommand}" CommandParameter="Sales" />
@@ -89,7 +89,7 @@
                                          Content="{Binding Strings[NavExports]}" Command="{Binding SelectTabCommand}" CommandParameter="Exports" />
                         </StackPanel>
 
-                        <TextBlock Text="FINANCE &amp; GOVERNANCE" Style="{StaticResource SectionHeaderStyle}" Margin="10,0,0,6" />
+                        <TextBlock Text="{Binding Strings[NavSectionFinanceGovernance]}" Style="{StaticResource SectionHeaderStyle}" Margin="10,0,0,6" />
                         <StackPanel Margin="0,0,0,10">
                             <RadioButton GroupName="Nav" Style="{StaticResource NavRadioStyle}" Tag="&#xE825;"
                                          Content="{Binding Strings[NavFinance]}" Command="{Binding SelectTabCommand}" CommandParameter="Finance" />
@@ -133,8 +133,8 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock Text="FX" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
-                        <TextBox Text="{Binding UsdToAfn, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SaaSTextBoxStyle}" Width="58" Margin="0,0,8,0" ToolTip="USD to AFN Exchange Rate" />
+                        <TextBlock Text="{Binding Strings[FxLabel]}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <TextBox Text="{Binding UsdToAfn, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SaaSTextBoxStyle}" Width="58" Margin="0,0,8,0" ToolTip="{Binding Strings[FxRateToolTip]}" />
 
                         <TextBlock Text="{Binding OperatorRoleLabel}" FontSize="11" FontWeight="SemiBold"
                                    VerticalAlignment="Center" Width="165" Margin="0,0,8,0"
@@ -161,7 +161,7 @@
 
                         <!-- Icon-Only Theme Switch Button -->
                         <Button Content="&#xE793;" Command="{Binding ToggleThemeCommand}" Style="{StaticResource IconButtonStyle}"
-                                ToolTip="Toggle Dark / Light Theme" />
+                                ToolTip="{Binding Strings[ThemeToggleToolTip]}" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -173,7 +173,7 @@
                     <!-- 1. EXECUTIVE DASHBOARD -->
                     <StackPanel Visibility="{Binding ActiveTab, Converter={StaticResource TabVis}, ConverterParameter=Dashboard}">
                         <TextBlock Text="{Binding Strings[NavDashboard]}" Style="{StaticResource PageTitleStyle}" />
-                        <TextBlock Text="Ghoryan &amp; Kuhsan Salt Operations · MoMP Royalty &amp; Islam Qala / Torghundi Customs"
+                        <TextBlock Text="{Binding Strings[DashboardSubtitle]}"
                                    Style="{StaticResource SubtitleStyle}" Margin="0,4,0,16" />
 
                         <UniformGrid Columns="4" Margin="0,0,0,14">
@@ -188,14 +188,14 @@
                                 <StackPanel>
                                     <TextBlock Text="{Binding Strings[KpiProcessed]}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
                                     <TextBlock Text="{Binding KpiProcessedText}" Style="{StaticResource MonoTextStyle}" FontSize="20" FontWeight="SemiBold" Margin="0,6,0,2" />
-                                    <TextBlock Text="86.8% Yield (35–42 ppm I2)" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="{Binding Strings[KpiProcessedQuality]}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,10,0">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Strings[KpiDispatched]}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
                                     <TextBlock Text="{Binding KpiDispatchedText}" Style="{StaticResource MonoTextStyle}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,6,0,2" />
-                                    <TextBlock Text="Digital Kanta Verified" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="{Binding Strings[KpiDispatchVerification]}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource SurfaceCardStyle}">
@@ -209,7 +209,7 @@
 
                         <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="ACTIVE QUARRY &amp; BRINE PAN TARGETS" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,12" />
+                                <TextBlock Text="{Binding Strings[DashboardTargetsHeader]}" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,12" />
                                 <ItemsControl ItemsSource="{Binding Zones}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -232,11 +232,11 @@
                             <StackPanel>
                                 <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="#CBD5E1">
                                     <Run Text="[KANTA-GHR-01]" Foreground="#64748B" /><Run Text=" [ONLINE] " Foreground="#10B981" />
-                                    <Run Text="Windows COM3 RS-232 Weighbridge Bridge ready · SHA-256 QR sealing active." />
+                                    <Run Text="{Binding Strings[DashboardKantaStatus]}" />
                                 </TextBlock>
                                 <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="#CBD5E1" Margin="0,4,0,0">
                                     <Run Text="[DPAPI-VAULT]" Foreground="#64748B" /><Run Text=" [SEALED] " Foreground="#6366F1" />
-                                    <Run Text="Offline store persisted in %LocalAppData%\HeratSaltErp\herat_salt_erp.db (ACID SQLite WAL)." />
+                                    <Run Text="{Binding Strings[DashboardOfflineStoreStatus]}" />
                                 </TextBlock>
                             </StackPanel>
                         </Border>
@@ -1869,14 +1869,16 @@
             <Border Width="400" VerticalAlignment="Center" HorizontalAlignment="Center" Style="{StaticResource SurfaceCardStyle}" Padding="20">
                 <StackPanel>
                     <Grid Margin="0,0,0,12">
-                        <TextBlock Text="Windows DPAPI Operator Sign-In" FontSize="14" FontWeight="SemiBold" />
-                        <Button Content="&#xE711;" Command="{Binding CloseLoginCommand}" Style="{StaticResource IconButtonStyle}" HorizontalAlignment="Right" ToolTip="Close" />
+                        <TextBlock Text="{Binding Strings[LoginTitle]}" FontSize="14" FontWeight="SemiBold" />
+                        <Button Content="&#xE711;" Command="{Binding CloseLoginCommand}" Style="{StaticResource IconButtonStyle}" HorizontalAlignment="Right" ToolTip="{Binding Strings[Close]}" />
                     </Grid>
-                    <TextBlock Text="Operator Email (owner / ops / kanta / warehouse / finance / hse @heratsalt.af)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding LoginEmail, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SaaSTextBoxStyle}" Margin="0,0,0,14" />
-                    <TextBlock Text="Password" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
-                    <PasswordBox x:Name="LoginPasswordBox" PasswordChanged="LoginPasswordBox_PasswordChanged" Margin="0,0,0,14" />
-                    <Button Tag="&#xE72E;" Content="Sign In &amp; Seal DPAPI Token" Command="{Binding SignInOperatorCommand}" Style="{StaticResource PrimaryButtonStyle}" />
+                    <TextBlock Text="{Binding Strings[LoginEmailHint]}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap" />
+                    <TextBox Text="{Binding LoginEmail, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SaaSTextBoxStyle}" Margin="0,0,0,14"
+                             AutomationProperties.Name="{Binding Strings[LoginEmailHint]}" />
+                    <TextBlock Text="{Binding Strings[LoginPassword]}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                    <PasswordBox x:Name="LoginPasswordBox" PasswordChanged="LoginPasswordBox_PasswordChanged" Margin="0,0,0,14"
+                                 AutomationProperties.Name="{Binding Strings[LoginPassword]}" />
+                    <Button Tag="&#xE72E;" Content="{Binding Strings[LoginSubmit]}" Command="{Binding SignInOperatorCommand}" Style="{StaticResource PrimaryButtonStyle}" />
                 </StackPanel>
             </Border>
         </Grid>
