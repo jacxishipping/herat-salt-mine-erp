@@ -96,7 +96,7 @@ test("CSV protects spreadsheet formulas, quotes multiline text, and preserves ac
   assert.ok(csv.includes("مشتری"));
 });
 
-const { DataTable, DataTableLocale } = source.load("components/DataTable.tsx");
+const { DataTable, DataTableLocale, DataTableTranslationOverrides } = source.load("components/DataTable.tsx");
 function sampleTable(count = 115) {
   return React.createElement(DataTable, { tableId: "test-table", name: "Test table", numericColumns: [1], actionColumns: [2] },
     React.createElement("thead", null, React.createElement("tr", null, ...["Buyer", "Amount", "Actions"].map((label) => React.createElement("th", { key: label }, label)))),
@@ -125,6 +125,18 @@ test("table controls use the selected Dari and Pashto locale", () => {
     assert.ok(html.includes(lang === "fa" ? "فیلترها" : "چاڼونه"));
     assert.match(html, /class="[^"]*\bdt-rtl-icon\b/);
   }
+});
+
+test("owner translation overrides update shared table search and filter controls", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      DataTableTranslationOverrides.Provider,
+      { value: { searchHint: "Find in ledger", filters: "Refine" } },
+      sampleTable(0)
+    )
+  );
+  assert.ok(html.includes('placeholder="Find in ledger"'));
+  assert.ok(html.includes(">Refine</button>"));
 });
 
 test("all ERP web tables render through the shared system without losing their business cells", () => {

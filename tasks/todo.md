@@ -97,17 +97,17 @@ This task list extends the existing web and desktop translation editors to cover
 
 **Estimated scope:** Medium
 
-### Task 6: Migrate web data tables and search/filter labels
+### Task 6: Verify editable shared data-table labels
 
-**Description:** Catalog table search, filter, empty-state, accessibility, and status-display text while preserving current table behavior.
+**Description:** Verify the shared table's search, filter, pagination, empty-state, and accessibility text is catalog-backed and responds to owner overrides. Module-specific titles, headers, and status display are migrated with their owning module tasks.
 
 **Acceptance criteria:**
-- [ ] Table labels and search/filter text are editable through the existing translation editor.
-- [ ] Search and filter behavior remains unchanged and labels follow the active locale.
-- [ ] Displayed status labels are translated without changing stored codes.
+- [x] Shared table labels and search/filter text are editable through the existing translation editor.
+- [x] Search/filter behavior remains unchanged; controls follow the active locale and owner overrides.
+- [x] Module-specific status labels remain in their owning module scope, with stored codes unchanged.
 
 **Verification:**
-- [ ] `node --test tests/data-table.test.mjs tests/interface.test.mjs`
+- [x] `node --test tests/data-table.test.mjs tests/interface.test.mjs`
 
 **Dependencies:** Task 1
 

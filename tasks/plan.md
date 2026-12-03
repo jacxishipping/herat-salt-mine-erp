@@ -37,7 +37,7 @@ Make all application-authored, user-visible text editable through the existing t
 - [x] Task 3: Migrate web shell and login text
 - [x] Task 4: Migrate web dashboard text
 - [x] Task 5: Migrate web shared forms and dialogs
-- [ ] Task 6: Migrate web data tables and search/filter labels
+- [x] Task 6: Verify editable shared data-table labels
 - [ ] Task 7: Migrate web operational modules
 - [ ] Task 8: Migrate web finance, sales, parity, and reports
 - [ ] Task 9: Migrate web HR/HSE, audit, and translation settings
@@ -74,7 +74,7 @@ Make all application-authored, user-visible text editable through the existing t
 | 3 | Web shell and login | 1 |
 | 4 | Web dashboard text; verify service-worker registration has no prompt UI | 1 |
 | 5 | Web shared forms and dialogs | 1 |
-| 6 | Web data tables and search/filter labels | 1 |
+| 6 | Shared data-table search/filter labels and runtime override coverage | 1 |
 | 7 | Web weighbridge, extraction, and processing/inventory | 1 |
 | 8 | Web finance/sales, parity, and reports | 1 |
 | 9 | Web HR/HSE, audit, and settings | 1 |
