@@ -144,7 +144,7 @@ test("all ERP web tables render through the shared system without losing their b
   const { TRANSLATIONS } = source.load("lib/i18n.ts");
   const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
   const common = { t: TRANSLATIONS.en, t2: PHASE2_TRANSLATIONS.en, lang: "en", role: "MINE_OWNER", currency: "AFN", usdToAfn: 71.5, zones: state.zones };
-  const parity = { ...state, canFinance: true, canProcess: true, canInventory: true, canExport: true, onRun: async () => {} };
+  const parity = { ...state, t: TRANSLATIONS.en, t2: PHASE2_TRANSLATIONS.en, canFinance: true, canProcess: true, canInventory: true, canExport: true, onRun: async () => {} };
   const { ParityPage, LaborDesk, PARITY_TABS } = source.load("components/ParityModules.tsx");
   const components = PARITY_TABS.map((tab) => React.createElement(ParityPage, { ...parity, tab }));
   components.push(React.createElement(LaborDesk, { records: state.payrollRecords, zones: state.zones, canPayroll: true, canFinance: true, onRun: async () => {} }));
@@ -262,4 +262,45 @@ test("finance status and report category labels honor runtime translation overri
   }
   assert.ok(reportHtml.includes("Machine repair"));
   assert.ok(!reportHtml.includes("EQUIPMENT_REPAIR"));
+});
+
+test("sales and customer labels honor overrides while localized options keep their stored codes", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
+  const { ParityPage } = source.load("components/ParityModules.tsx");
+  const base = PHASE2_TRANSLATIONS.en;
+  const t = {
+    ...TRANSLATIONS.en,
+    grades: { ...TRANSLATIONS.en.grades, INDUSTRIAL_RAW_ROCK: "Localized raw salt" },
+  };
+  const t2 = {
+    ...base,
+    finance: {
+      ...base.finance,
+      customerTypes: { ...base.finance.customerTypes, WHOLESALER: "Wholesale account" },
+      statuses: { ...base.finance.statuses, PAID: "Settled" },
+    },
+    parity: {
+      ...base.parity,
+      sales: { ...base.parity.sales, title: "Sales page override" },
+      customers: { ...base.parity.customers, title: "Customer page override" },
+    },
+  };
+  const props = {
+    t, t2, canFinance: true, canProcess: false, canInventory: false, canExport: false,
+    customers: [{ id: "c1", code: "BUY-1", companyName: "Buyer", customerType: "WHOLESALER", phone: "", creditLimitAfn: 1000, outstandingAfn: 100, preferredCurrency: "AFN" }],
+    contracts: [], invoices: [{ id: "i1", invoiceNumber: "INV-1", ticketNumber: "TKT-1", customerName: "Buyer", quantityMt: 1, totalAfn: 100, paidAfn: 100, lockedUsdToAfn: 70, status: "PAID", issuedAt: "2026-01-01" }],
+    tickets: [], zones: [], glAccounts: [], journals: [], supplierBills: [], qcLabTests: [],
+    exportShipments: [], consumables: [], governmentObligations: [], mineExpenses: [], onRun: async () => {},
+  };
+  const salesHtml = renderToStaticMarkup(React.createElement(ParityPage, { ...props, tab: "sales" }));
+  const customersHtml = renderToStaticMarkup(React.createElement(ParityPage, { ...props, tab: "customers" }));
+
+  assert.ok(salesHtml.includes("Sales page override"));
+  assert.ok(salesHtml.includes("Settled"));
+  assert.ok(salesHtml.includes("Localized raw salt"));
+  assert.ok(salesHtml.includes('value="INDUSTRIAL_RAW_ROCK"'));
+  assert.ok(customersHtml.includes("Customer page override"));
+  assert.ok(customersHtml.includes("Wholesale account"));
+  assert.ok(customersHtml.includes('value="WHOLESALER"'));
 });

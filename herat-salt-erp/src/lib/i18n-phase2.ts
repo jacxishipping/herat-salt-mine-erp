@@ -107,6 +107,51 @@ export interface Phase2Dict {
     unknownBuyer: string;
     expenseCategories: Record<string, string>;
   };
+  parity: {
+    common: {
+      saving: string;
+      noneYet: string;
+      noRecordsYet: string;
+      roleCannotChange: string;
+    };
+    sales: {
+      title: string;
+      subtitle: string;
+      kantaTicket: string;
+      selectKantaTicket: string;
+      buyer: string;
+      grade: string;
+      tons: string;
+      priceAfnPerMt: string;
+      payment: string;
+      hawalaReference: string;
+      lineTotal: string;
+      balanceDue: string;
+      recordSale: string;
+      invoice: string;
+      total: string;
+      status: string;
+    };
+    customers: {
+      title: string;
+      subtitle: string;
+      buyerName: string;
+      contactPerson: string;
+      phone: string;
+      heratAddress: string;
+      type: string;
+      addBuyer: string;
+      openContract: string;
+      contract: string;
+      contracted: string;
+      delivered: string;
+      price: string;
+      validUntil: string;
+    };
+    paymentTypes: {
+      CREDIT: string;
+    };
+  };
   hrHse: {
     title: string;
     subtitle: string;
@@ -265,6 +310,51 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         ROAD_TOLL_CUSTOMS: "Road toll and customs",
         OFFICE_UTILITIES: "Office utilities",
         OTHER_OPEX: "Other operating expenses",
+      },
+    },
+    parity: {
+      common: {
+        saving: "Saving…",
+        noneYet: "None yet",
+        noRecordsYet: "No records yet.",
+        roleCannotChange: "Your role cannot change this page.",
+      },
+      sales: {
+        title: "Sales and spot orders",
+        subtitle: "Pick a buyer or a kanta ticket. The contract price fills in when one exists. Cash, bank, and hawala mark the invoice paid.",
+        kantaTicket: "Kanta ticket",
+        selectKantaTicket: "Select a ticket",
+        buyer: "Buyer",
+        grade: "Grade",
+        tons: "Tons",
+        priceAfnPerMt: "Price AFN / MT",
+        payment: "Payment",
+        hawalaReference: "Hawala reference",
+        lineTotal: "Line total",
+        balanceDue: "Balance due",
+        recordSale: "Record sale",
+        invoice: "Invoice",
+        total: "Total",
+        status: "Status",
+      },
+      customers: {
+        title: "Customers and contracts",
+        subtitle: "New buyers start with a zero balance. A contract tracks tons still to deliver.",
+        buyerName: "Buyer name",
+        contactPerson: "Contact person",
+        phone: "Phone",
+        heratAddress: "Herat address",
+        type: "Type",
+        addBuyer: "Add buyer",
+        openContract: "Open contract",
+        contract: "Contract",
+        contracted: "Contracted",
+        delivered: "Delivered",
+        price: "Price",
+        validUntil: "Valid until",
+      },
+      paymentTypes: {
+        CREDIT: "Credit",
       },
     },
     hrHse: {
@@ -426,6 +516,51 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         OTHER_OPEX: "Other operating expenses",
       },
     },
+    parity: {
+      common: {
+        saving: "Saving…",
+        noneYet: "None yet",
+        noRecordsYet: "No records yet.",
+        roleCannotChange: "Your role cannot change this page.",
+      },
+      sales: {
+        title: "Sales and spot orders",
+        subtitle: "Pick a buyer or a kanta ticket. The contract price fills in when one exists. Cash, bank, and hawala mark the invoice paid.",
+        kantaTicket: "Kanta ticket",
+        selectKantaTicket: "Select a ticket",
+        buyer: "Buyer",
+        grade: "Grade",
+        tons: "Tons",
+        priceAfnPerMt: "Price AFN / MT",
+        payment: "Payment",
+        hawalaReference: "Hawala reference",
+        lineTotal: "Line total",
+        balanceDue: "Balance due",
+        recordSale: "Record sale",
+        invoice: "Invoice",
+        total: "Total",
+        status: "Status",
+      },
+      customers: {
+        title: "Customers and contracts",
+        subtitle: "New buyers start with a zero balance. A contract tracks tons still to deliver.",
+        buyerName: "Buyer name",
+        contactPerson: "Contact person",
+        phone: "Phone",
+        heratAddress: "Herat address",
+        type: "Type",
+        addBuyer: "Add buyer",
+        openContract: "Open contract",
+        contract: "Contract",
+        contracted: "Contracted",
+        delivered: "Delivered",
+        price: "Price",
+        validUntil: "Valid until",
+      },
+      paymentTypes: {
+        CREDIT: "Credit",
+      },
+    },
     hrHse: {
       title: "منابع بشری، معاشات و ایمنی معدن (HSE)",
       subtitle:
@@ -583,6 +718,51 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         ROAD_TOLL_CUSTOMS: "Road toll and customs",
         OFFICE_UTILITIES: "Office utilities",
         OTHER_OPEX: "Other operating expenses",
+      },
+    },
+    parity: {
+      common: {
+        saving: "Saving…",
+        noneYet: "None yet",
+        noRecordsYet: "No records yet.",
+        roleCannotChange: "Your role cannot change this page.",
+      },
+      sales: {
+        title: "Sales and spot orders",
+        subtitle: "Pick a buyer or a kanta ticket. The contract price fills in when one exists. Cash, bank, and hawala mark the invoice paid.",
+        kantaTicket: "Kanta ticket",
+        selectKantaTicket: "Select a ticket",
+        buyer: "Buyer",
+        grade: "Grade",
+        tons: "Tons",
+        priceAfnPerMt: "Price AFN / MT",
+        payment: "Payment",
+        hawalaReference: "Hawala reference",
+        lineTotal: "Line total",
+        balanceDue: "Balance due",
+        recordSale: "Record sale",
+        invoice: "Invoice",
+        total: "Total",
+        status: "Status",
+      },
+      customers: {
+        title: "Customers and contracts",
+        subtitle: "New buyers start with a zero balance. A contract tracks tons still to deliver.",
+        buyerName: "Buyer name",
+        contactPerson: "Contact person",
+        phone: "Phone",
+        heratAddress: "Herat address",
+        type: "Type",
+        addBuyer: "Add buyer",
+        openContract: "Open contract",
+        contract: "Contract",
+        contracted: "Contracted",
+        delivered: "Delivered",
+        price: "Price",
+        validUntil: "Valid until",
+      },
+      paymentTypes: {
+        CREDIT: "Credit",
       },
     },
     hrHse: {

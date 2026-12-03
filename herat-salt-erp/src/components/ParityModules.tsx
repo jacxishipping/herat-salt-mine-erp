@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import type { TranslationDict } from "@/lib/i18n";
+import type { Phase2Dict } from "@/lib/i18n-phase2";
 import {
   ConsumableItem,
   CustomerAccount,
@@ -15,6 +17,7 @@ import {
   MineZone,
   WeighbridgeTicket,
   QcLabTest,
+  SaltGrade,
   SupplierBill,
   TonnageContract,
 } from "@/types/erp";
@@ -35,7 +38,7 @@ export function isParityTab(tab: string): tab is ParityTab {
 const GRADES = [
   "INDUSTRIAL_RAW_ROCK", "REFINED_IODIZED_25KG", "REFINED_IODIZED_50KG",
   "REFINED_IODIZED_1KG", "LIVESTOCK_SALT_BLOCK", "DEICING_CHEMICAL",
-];
+] as const;
 
 const EXPENSE_CATEGORIES = [
   "EQUIPMENT_REPAIR", "CONTRACTOR_PAYMENT", "OFFICE_ADMIN", "ROAD_TRANSPORT",
@@ -45,6 +48,7 @@ const EXPENSE_CATEGORIES = [
 ];
 
 interface ParityProps {
+  t: TranslationDict; t2: Phase2Dict;
   tab: ParityTab; canFinance: boolean; canProcess: boolean; canInventory: boolean; canExport: boolean;
   customers: CustomerAccount[]; contracts: TonnageContract[]; invoices: InvoiceRecord[];
   tickets: WeighbridgeTicket[]; zones: MineZone[]; glAccounts: GlAccount[]; journals: JournalRecord[];
@@ -121,9 +125,9 @@ export function LaborDesk({
   );
 }
 
-function SalesPage({ canFinance, customers, contracts, invoices, tickets = [], onRun }: ParityProps) {
+function SalesPage({ t, t2, canFinance, customers, contracts, invoices, tickets = [], onRun }: ParityProps) {
   const [customerName, setCustomerName] = useState("");
-  const [saltGrade, setSaltGrade] = useState(GRADES[0]);
+  const [saltGrade, setSaltGrade] = useState<SaltGrade>(GRADES[0]);
   const [quantityMt, setQuantityMt] = useState("");
   const [unitPriceAfn, setUnitPriceAfn] = useState("");
   const [payment, setPayment] = useState("CASH");
@@ -147,62 +151,67 @@ function SalesPage({ canFinance, customers, contracts, invoices, tickets = [], o
     setPayment(ticket.paymentMethod || "CREDIT"); setHawalaRef(ticket.hawalaRef || "");
   }
   return (
-    <Page title="Sales and spot orders" subtitle="Pick a buyer or a kanta ticket. The contract price fills in when one exists. Cash, bank, and hawala mark the invoice paid.">
+    <Page title={t2.parity.sales.title} subtitle={t2.parity.sales.subtitle}>
       {canFinance ? <Form onSubmit={() => onRun("sale", { customerName, saltGrade, quantityMt: Number(quantityMt), unitPriceAfn: Number(unitPriceAfn), payment, hawalaRef, ticketNumber })}>
-        <Select label="Kanta ticket" value={ticketNumber} options={["", ...openTickets.map((tk) => tk.ticketNumber)]} onChange={chooseTicket} />
-        <Select label="Buyer" value={customerName} options={customers.map((item) => item.companyName)} onChange={(name) => { setCustomerName(name); priceFor(name, saltGrade); }} />
-        <Select label="Grade" value={saltGrade} options={GRADES} onChange={(grade) => { setSaltGrade(grade); priceFor(customerName, grade); }} />
-        <Field label="Tons" value={quantityMt} onChange={setQuantityMt} type="number" />
-        <Field label="Price AFN / MT" value={unitPriceAfn} onChange={setUnitPriceAfn} type="number" />
-        <Select label="Payment" value={payment} options={["CASH", "CREDIT", "BANK_TRANSFER", "HAWALA"]} onChange={setPayment} />
-        {payment === "HAWALA" ? <Field label="Hawala reference" value={hawalaRef} onChange={setHawalaRef} /> : null}
-        <div className="text-xs self-end space-y-1"><div>Line total {money(total)}</div>{buyer ? <div style={{ color: "var(--text-secondary)" }}>Balance due {money(buyer.outstandingAfn)}</div> : null}</div>
-        <button className="btn btn-primary self-end">Record sale</button>
+        <Select label={t2.parity.sales.kantaTicket} value={ticketNumber} options={[{ value: "", label: t2.parity.sales.selectKantaTicket }, ...openTickets.map((tk) => tk.ticketNumber)]} onChange={chooseTicket} />
+        <Select label={t2.parity.sales.buyer} value={customerName} options={customers.map((item) => item.companyName)} onChange={(name) => { setCustomerName(name); priceFor(name, saltGrade); }} />
+        <Select label={t2.parity.sales.grade} value={saltGrade} options={GRADES.map((value) => ({ value, label: t.grades[value] }))} onChange={(grade) => { setSaltGrade(grade); priceFor(customerName, grade); }} />
+        <Field label={t2.parity.sales.tons} value={quantityMt} onChange={setQuantityMt} type="number" />
+        <Field label={t2.parity.sales.priceAfnPerMt} value={unitPriceAfn} onChange={setUnitPriceAfn} type="number" />
+        <Select label={t2.parity.sales.payment} value={payment} options={[
+          { value: "CASH", label: t.common.cash },
+          { value: "CREDIT", label: t2.parity.paymentTypes.CREDIT },
+          { value: "BANK_TRANSFER", label: t.common.bankTransfer },
+          { value: "HAWALA", label: t.common.hawala },
+        ]} onChange={setPayment} />
+        {payment === "HAWALA" ? <Field label={t2.parity.sales.hawalaReference} value={hawalaRef} onChange={setHawalaRef} /> : null}
+        <div className="text-xs self-end space-y-1"><div>{t2.parity.sales.lineTotal} {money(total)}</div>{buyer ? <div style={{ color: "var(--text-secondary)" }}>{t2.parity.sales.balanceDue} {money(buyer.outstandingAfn)}</div> : null}</div>
+        <button className="btn btn-primary self-end">{t2.parity.sales.recordSale}</button>
       </Form> : <Locked />}
-      <Rows headers={["Invoice", "Buyer", "Tons", "Total", "Status"]} rows={invoices.slice(0, 40).map((row) => [row.invoiceNumber, row.customerName, String(row.quantityMt), money(row.totalAfn), <span key="s" className={row.status === "PAID" ? "status-dot green" : "status-dot amber"}>{row.status}</span>])} />
+      <Rows headers={[t2.parity.sales.invoice, t2.parity.sales.buyer, t2.parity.sales.tons, t2.parity.sales.total, t2.parity.sales.status]} rows={invoices.slice(0, 40).map((row) => [row.invoiceNumber, row.customerName, String(row.quantityMt), money(row.totalAfn), <span key="s" className={row.status === "PAID" ? "status-dot green" : "status-dot amber"}>{t2.finance.statuses[row.status]}</span>])} />
     </Page>
   );
 }
 
-function CustomersPage({ canFinance, customers, contracts, onRun }: ParityProps) {
+function CustomersPage({ t, t2, canFinance, customers, contracts, onRun }: ParityProps) {
   const [companyName, setCompanyName] = useState("");
   const [contactName, setContactName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [customerType, setCustomerType] = useState("WHOLESALER");
   const [contractCustomer, setContractCustomer] = useState(customers[0]?.companyName || "");
-  const [saltGrade, setSaltGrade] = useState(GRADES[0]);
+  const [saltGrade, setSaltGrade] = useState<SaltGrade>(GRADES[0]);
   const [contractedMt, setContractedMt] = useState("");
   const [tierPriceAfnPerMt, setTierPriceAfnPerMt] = useState("");
   const [validUntil, setValidUntil] = useState("");
   return (
-    <Page title="Customers and contracts" subtitle="New buyers start with a zero balance. A contract tracks tons still to deliver.">
+    <Page title={t2.parity.customers.title} subtitle={t2.parity.customers.subtitle}>
       {canFinance ? <>
         <Form onSubmit={() => onRun("customer", { companyName, contactName, phone, address, customerType })}>
-          <Field label="Buyer name" value={companyName} onChange={setCompanyName} />
-          <Field label="Contact person" value={contactName} onChange={setContactName} />
-          <Field label="Phone" value={phone} onChange={setPhone} type="tel" />
-          <Field label="Herat address" value={address} onChange={setAddress} />
-          <Select label="Type" value={customerType} options={["WHOLESALER", "FOOD_PROCESSOR", "GOV_TENDER", "EXPORT_BUYER"]} onChange={setCustomerType} />
-          <button className="btn btn-primary self-end">Add buyer</button>
+          <Field label={t2.parity.customers.buyerName} value={companyName} onChange={setCompanyName} />
+          <Field label={t2.parity.customers.contactPerson} value={contactName} onChange={setContactName} />
+          <Field label={t2.parity.customers.phone} value={phone} onChange={setPhone} type="tel" />
+          <Field label={t2.parity.customers.heratAddress} value={address} onChange={setAddress} />
+          <Select label={t2.parity.customers.type} value={customerType} options={Object.entries(t2.finance.customerTypes).map(([value, label]) => ({ value, label }))} onChange={setCustomerType} />
+          <button className="btn btn-primary self-end">{t2.parity.customers.addBuyer}</button>
         </Form>
         <Form onSubmit={() => onRun("contract", { customerName: contractCustomer, saltGrade, contractedMt: Number(contractedMt), tierPriceAfnPerMt: Number(tierPriceAfnPerMt), validUntil })}>
-          <Select label="Buyer" value={contractCustomer} options={customers.map((item) => item.companyName)} onChange={setContractCustomer} />
-          <Select label="Grade" value={saltGrade} options={GRADES} onChange={setSaltGrade} />
-          <Field label="Contracted MT" value={contractedMt} onChange={setContractedMt} type="number" />
-          <Field label="Price AFN / MT" value={tierPriceAfnPerMt} onChange={setTierPriceAfnPerMt} type="number" />
-          <Field label="Valid until" value={validUntil} onChange={setValidUntil} type="date" />
-          <button className="btn btn-primary self-end">Open contract</button>
+          <Select label={t2.parity.sales.buyer} value={contractCustomer} options={customers.map((item) => item.companyName)} onChange={setContractCustomer} />
+          <Select label={t2.parity.sales.grade} value={saltGrade} options={GRADES.map((value) => ({ value, label: t.grades[value] }))} onChange={setSaltGrade} />
+          <Field label={`${t2.parity.customers.contracted} ${t.common.mt}`} value={contractedMt} onChange={setContractedMt} type="number" />
+          <Field label={t2.parity.sales.priceAfnPerMt} value={tierPriceAfnPerMt} onChange={setTierPriceAfnPerMt} type="number" />
+          <Field label={t2.parity.customers.validUntil} value={validUntil} onChange={setValidUntil} type="date" />
+          <button className="btn btn-primary self-end">{t2.parity.customers.openContract}</button>
         </Form>
       </> : <Locked />}
-      <Rows headers={["Contract", "Buyer", "Grade", "Contracted", "Delivered", "Price"]} rows={contracts.map((row) => [row.contractCode, row.customerName, row.saltGrade, String(row.contractedMt), String(row.deliveredMt), money(row.tierPriceAfnPerMt)])} />
+      <Rows headers={[t2.parity.customers.contract, t2.parity.sales.buyer, t2.parity.sales.grade, t2.parity.customers.contracted, t2.parity.customers.delivered, t2.parity.customers.price]} rows={contracts.map((row) => [row.contractCode, row.customerName, t.grades[row.saltGrade], String(row.contractedMt), String(row.deliveredMt), money(row.tierPriceAfnPerMt)])} />
     </Page>
   );
 }
 
 function QcPage({ canProcess, qcLabTests, onRun }: ParityProps) {
   const [batchCode, setBatchCode] = useState("");
-  const [saltGrade, setSaltGrade] = useState(GRADES[0]);
+  const [saltGrade, setSaltGrade] = useState<SaltGrade>(GRADES[0]);
   const [naClPurityPct, setNaCl] = useState("");
   const [moisturePct, setMoisture] = useState("");
   const [iodinePpm, setIodine] = useState("0");
@@ -413,8 +422,16 @@ function Field({ label, value, onChange, type = "text", list }: { label: string;
   return (<label className="block space-y-1"><span className="field-label">{label}</span><input className="field w-full text-xs" type={type} value={value} list={list} step={type === "number" ? "any" : undefined} onChange={(event) => onChange(event.target.value)} /></label>);
 }
 
-function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (value: string) => void }) {
-  return (<label className="block space-y-1"><span className="field-label">{label}</span><select className="field w-full text-xs" value={value} onChange={(event) => onChange(event.target.value)}>{options.length === 0 ? <option value="">None yet</option> : null}{options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}</select></label>);
+type SelectOption<Value extends string> = Value | { value: Value; label: string };
+
+function Select<Value extends string>({ label, value, options, onChange }: { label: string; value: Value; options: readonly SelectOption<Value>[]; onChange: (value: Value) => void }) {
+  return (<label className="block space-y-1"><span className="field-label">{label}</span><select className="field w-full text-xs" value={value} onChange={(event) => {
+    const selected = options.find((option) => (typeof option === "string" ? option : option.value) === event.target.value);
+    if (selected !== undefined) onChange(typeof selected === "string" ? selected : selected.value);
+  }}>{options.length === 0 ? <option value="">None yet</option> : null}{options.map((option) => {
+    const item = typeof option === "string" ? { value: option, label: option } : option;
+    return <option key={item.value} value={item.value}>{item.label}</option>;
+  })}</select></label>);
 }
 
 function Rows({ headers, rows }: { headers: string[]; rows: (string | React.ReactNode)[][] }) {
