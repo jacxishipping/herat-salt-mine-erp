@@ -23,6 +23,7 @@ import {
 import { TranslationDict } from "@/lib/i18n";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
+import { formatTranslationTemplate } from "@/lib/runtime-translations";
 
 interface ExecutiveDashboardProps {
   t: TranslationDict;
@@ -74,10 +75,10 @@ export function ExecutiveDashboard({
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard title={t.kpi.extractedToday} value={`${formatNumber(totalExtractedToday, 1)} ${t.common.mt}`} sub={`${zones.length} ${t.kpi.activeZones}`} icon={<Mountain className="h-4 w-4" />} live />
         <KpiCard title={t.kpi.processedToday} value={`${formatNumber(processedTodayMt, 1)} ${t.common.mt}`} sub="" icon={<Activity className="h-4 w-4" />} />
-        <KpiCard title={t.kpi.dispatchedToday} value={`${formatNumber(totalDispatchedMt, 2)} ${t.common.mt}`} sub={`${activeOutboundTickets.length} Kanta Tickets`} icon={<Scale className="h-4 w-4" />} />
+        <KpiCard title={t.kpi.dispatchedToday} value={`${formatNumber(totalDispatchedMt, 2)} ${t.common.mt}`} sub={formatTranslationTemplate(t.kpi.ticketCount, { count: activeOutboundTickets.length })} icon={<Scale className="h-4 w-4" />} />
         <KpiCard
           title={t.kpi.revenueToday}
-          value={perms.canViewFinancials ? formatCurrency(totalRevenueAfn, currency, usdToAfn) : "RBAC Restricted"}
+          value={perms.canViewFinancials ? formatCurrency(totalRevenueAfn, currency, usdToAfn) : t.common.rbacRestricted}
           locked={!perms.canViewFinancials} sub={perms.canViewFinancials ? "" : t.common.noPermission}
           icon={<DollarSign className="h-4 w-4" />}
         />
@@ -85,12 +86,12 @@ export function ExecutiveDashboard({
 
       {/* Secondary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <KpiCard title={t.kpi.fuelEfficiency} value={`${formatNumber(fuelPerMt, 2)} ${t.common.liters}/${t.common.mt}`} sub={`${formatNumber(totalFuelToday, 0)} ${t.common.liters} Diesel`} icon={<Fuel className="h-4 w-4" />} />
-        <KpiCard title={t.kpi.mompRoyalty} value={perms.canViewFinancials || perms.canViewCompliance ? formatCurrency(pendingMompRoyaltyAfn, currency, usdToAfn) : "RBAC Restricted"} locked={!perms.canViewFinancials && !perms.canViewCompliance} sub={`${royaltyRateAfnPerMt} AFN / MT (MoMP Assessment)`} icon={<Landmark className="h-4 w-4" />} />
+        <KpiCard title={t.kpi.fuelEfficiency} value={`${formatNumber(fuelPerMt, 2)} ${t.common.liters}/${t.common.mt}`} sub={formatTranslationTemplate(t.kpi.dieselConsumed, { value: formatNumber(totalFuelToday, 0), unit: t.common.liters })} icon={<Fuel className="h-4 w-4" />} />
+        <KpiCard title={t.kpi.mompRoyalty} value={perms.canViewFinancials || perms.canViewCompliance ? formatCurrency(pendingMompRoyaltyAfn, currency, usdToAfn) : t.common.rbacRestricted} locked={!perms.canViewFinancials && !perms.canViewCompliance} sub={formatTranslationTemplate(t.kpi.royaltyRateAssessment, { rate: royaltyRateAfnPerMt })} icon={<Landmark className="h-4 w-4" />} />
         <div className="surface surface-lift p-4 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}>
-              <TrendingUp className="h-3.5 w-3.5" /> Plant Throughput (60m)
+              <TrendingUp className="h-3.5 w-3.5" /> {t.kpi.plantThroughput}
             </span>
           </div>
           <svg viewBox="0 0 360 44" className="w-full h-11">
@@ -119,9 +120,9 @@ export function ExecutiveDashboard({
               return (
                 <div key={pt.day} className="flex flex-col items-center gap-2 h-full justify-end">
                   <div className="flex items-end gap-1 w-full justify-center h-40">
-                    <div title={`${t.kpi.extractedLabel}: ${pt.extractedMt} MT`} style={{ height: `${hExt}%`, background: "var(--accent)" }} className="w-2.5 sm:w-3.5 rounded-t transition-all" />
-                    <div title={`${t.kpi.processedLabel}: ${pt.processedMt} MT`} style={{ height: `${hProc}%` }} className="w-2.5 sm:w-3.5 rounded-t bg-sky-400 transition-all" />
-                    <div title={`${t.kpi.dispatchedLabel}: ${pt.dispatchedMt} MT`} style={{ height: `${hDisp}%` }} className="w-2.5 sm:w-3.5 rounded-t bg-emerald-400 transition-all" />
+                    <div title={formatTranslationTemplate(t.kpi.chartBarTooltip, { label: t.kpi.extractedLabel, value: pt.extractedMt })} style={{ height: `${hExt}%`, background: "var(--accent)" }} className="w-2.5 sm:w-3.5 rounded-t transition-all" />
+                    <div title={formatTranslationTemplate(t.kpi.chartBarTooltip, { label: t.kpi.processedLabel, value: pt.processedMt })} style={{ height: `${hProc}%` }} className="w-2.5 sm:w-3.5 rounded-t bg-sky-400 transition-all" />
+                    <div title={formatTranslationTemplate(t.kpi.chartBarTooltip, { label: t.kpi.dispatchedLabel, value: pt.dispatchedMt })} style={{ height: `${hDisp}%` }} className="w-2.5 sm:w-3.5 rounded-t bg-emerald-400 transition-all" />
                   </div>
                   <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{pt.day}</span>
                 </div>
@@ -134,7 +135,7 @@ export function ExecutiveDashboard({
         <div className="surface p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t.kpi.activeZones}</h3>
-            <span className="badge badge-green text-[11px]">Live</span>
+            <span className="badge badge-green text-[11px]">{t.kpi.live}</span>
           </div>
           <div className="space-y-4">
             {zones.map((zone) => {
@@ -162,8 +163,8 @@ export function ExecutiveDashboard({
 
       {/* Telemetry Terminal */}
       <div className="terminal p-4 mono text-xs space-y-1.5">
-        <div><span style={{ color: "var(--text-muted)" }}>[KANTA-GHR-01]</span> <span style={{ color: "var(--green)" }}>[ONLINE]</span> RS-232 Weighbridge active · SHA-256 QR sealing enabled.</div>
-        <div><span style={{ color: "var(--text-muted)" }}>[SYNC-ENGINE]</span> <span style={{ color: "var(--accent)" }}>[IDEMPOTENT]</span> IndexedDB offline queue ready · {tickets.length} tickets &amp; {extractionLogs.length} shift logs reconciled.</div>
+        <div><span style={{ color: "var(--text-muted)" }}>[KANTA-GHR-01]</span> <span style={{ color: "var(--green)" }}>[{t.kpi.terminalOnline}]</span> {t.kpi.weighbridgeTelemetry}</div>
+        <div><span style={{ color: "var(--text-muted)" }}>[SYNC-ENGINE]</span> <span style={{ color: "var(--accent)" }}>[{t.kpi.terminalIdempotent}]</span> {formatTranslationTemplate(t.kpi.syncTelemetry, { tickets: tickets.length, logs: extractionLogs.length })}</div>
       </div>
     </div>
   );

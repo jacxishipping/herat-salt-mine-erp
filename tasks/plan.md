@@ -34,8 +34,8 @@ Make all application-authored, user-visible text editable through the existing t
 - [x] Desktop editor access is restricted to owners while language selection remains available
 
 ### Phase 2: Web UI Migration
-- [ ] Task 3: Migrate web shell and login text
-- [ ] Task 4: Migrate web dashboard and install-prompt text
+- [x] Task 3: Migrate web shell and login text
+- [x] Task 4: Migrate web dashboard text
 - [ ] Task 5: Migrate web shared forms and dialogs
 - [ ] Task 6: Migrate web data tables and search/filter labels
 - [ ] Task 7: Migrate web operational modules
@@ -72,7 +72,7 @@ Make all application-authored, user-visible text editable through the existing t
 | 1 | Web catalog key coverage, fallback, placeholder-safe formatting, and write-time key allowlisting | None |
 | 2 | Desktop catalog fallback/formatting, editor authorization, and import/reset behavior | None |
 | 3 | Web shell and login | 1 |
-| 4 | Web dashboard and service-worker install prompt | 1 |
+| 4 | Web dashboard text; verify service-worker registration has no prompt UI | 1 |
 | 5 | Web shared forms and dialogs | 1 |
 | 6 | Web data tables and search/filter labels | 1 |
 | 7 | Web weighbridge, extraction, and processing/inventory | 1 |

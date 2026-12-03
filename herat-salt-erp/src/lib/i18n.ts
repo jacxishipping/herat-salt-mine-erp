@@ -134,6 +134,16 @@ export interface TranslationDict {
     dispatchedLabel: string;
     complianceBannerTitle: string;
     complianceBannerSub: string;
+    ticketCount: string;
+    dieselConsumed: string;
+    royaltyRateAssessment: string;
+    plantThroughput: string;
+    chartBarTooltip: string;
+    live: string;
+    terminalOnline: string;
+    terminalIdempotent: string;
+    weighbridgeTelemetry: string;
+    syncTelemetry: string;
   };
   weighbridge: {
     title: string;
@@ -223,6 +233,7 @@ export interface TranslationDict {
     bankTransfer: string;
     hawala: string;
     noPermission: string;
+    rbacRestricted: string;
   };
 }
 
@@ -363,6 +374,16 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       complianceBannerTitle: "MoMP & Herat Customs Compliance",
       complianceBannerSub:
         "Islam Qala & Torghundi export waybills include SHA-256 QR verification & locked daily AFN/USD rate.",
+      ticketCount: "{count} Kanta Tickets",
+      dieselConsumed: "{value} {unit} Diesel",
+      royaltyRateAssessment: "{rate} AFN / MT (MoMP Assessment)",
+      plantThroughput: "Plant Throughput (60m)",
+      chartBarTooltip: "{label}: {value} MT",
+      live: "Live",
+      terminalOnline: "ONLINE",
+      terminalIdempotent: "IDEMPOTENT",
+      weighbridgeTelemetry: "RS-232 Weighbridge active · SHA-256 QR sealing enabled.",
+      syncTelemetry: "IndexedDB offline queue ready · {tickets} tickets & {logs} shift logs reconciled.",
     },
     weighbridge: {
       title: "Digital Weighbridge (Kanta) & QR Dispatch",
@@ -472,6 +493,7 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       bankTransfer: "Bank Transfer",
       hawala: "Hawala",
       noPermission: "Your active role does not have permission for this action.",
+      rbacRestricted: "RBAC Restricted",
     },
   },
   fa: {
@@ -610,6 +632,16 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       complianceBannerTitle: "انطباق با وزارت معادن و گمرک هرات",
       complianceBannerSub:
         "بارنامه‌های صادراتی اسلام‌قلعه و تورغندی دارای کد QR امنیتی و نرخ قفل‌شده دالر/افغانی می‌باشند.",
+      ticketCount: "{count} Kanta Tickets",
+      dieselConsumed: "{value} {unit} Diesel",
+      royaltyRateAssessment: "{rate} AFN / MT (MoMP Assessment)",
+      plantThroughput: "Plant Throughput (60m)",
+      chartBarTooltip: "{label}: {value} MT",
+      live: "Live",
+      terminalOnline: "ONLINE",
+      terminalIdempotent: "IDEMPOTENT",
+      weighbridgeTelemetry: "RS-232 Weighbridge active · SHA-256 QR sealing enabled.",
+      syncTelemetry: "IndexedDB offline queue ready · {tickets} tickets & {logs} shift logs reconciled.",
     },
     weighbridge: {
       title: "کانته دیجیتال (ترازو) و صدور بارنامه QR",
@@ -719,6 +751,7 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       bankTransfer: "انتقال بانکی",
       hawala: "حواله",
       noPermission: "نقش فعلی شما اجازه انجام این عملیات را ندارد.",
+      rbacRestricted: "RBAC Restricted",
     },
   },
   ps: {
@@ -857,6 +890,16 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       complianceBannerTitle: "د کانونو وزارت او هرات ګمرک مطابقت",
       complianceBannerSub:
         "د اسلام‌قلعه او تورغندي صادراتي بارنامې د QR تصدیق او ثبت شوي ډالر/افغانۍ نرخ لري.",
+      ticketCount: "{count} Kanta Tickets",
+      dieselConsumed: "{value} {unit} Diesel",
+      royaltyRateAssessment: "{rate} AFN / MT (MoMP Assessment)",
+      plantThroughput: "Plant Throughput (60m)",
+      chartBarTooltip: "{label}: {value} MT",
+      live: "Live",
+      terminalOnline: "ONLINE",
+      terminalIdempotent: "IDEMPOTENT",
+      weighbridgeTelemetry: "RS-232 Weighbridge active · SHA-256 QR sealing enabled.",
+      syncTelemetry: "IndexedDB offline queue ready · {tickets} tickets & {logs} shift logs reconciled.",
     },
     weighbridge: {
       title: "ډیجیټل کانته (تله) او د QR بارنامه",
@@ -966,6 +1009,7 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       bankTransfer: "بانکي انتقال",
       hawala: "حواله",
       noPermission: "ستاسو فعال رول د دې کړنې اجازه نلري.",
+      rbacRestricted: "RBAC Restricted",
     },
   },
 };

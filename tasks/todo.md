@@ -50,29 +50,29 @@ This task list extends the existing web and desktop translation editors to cover
 **Description:** Move the app shell, navigation, login, and related accessibility and feedback text into the web catalogs.
 
 **Acceptance criteria:**
-- [ ] All application-authored visible and accessibility text in the scoped shell/login components is catalog-backed.
-- [ ] Existing locale switching and owner overrides update these strings at runtime.
-- [ ] No business codes, user-entered values, or technical identifiers are added to the catalog.
+- [x] All application-authored visible and accessibility text in the scoped shell/login components is catalog-backed.
+- [x] Existing locale switching and owner overrides update these strings at runtime.
+- [x] No business codes, user-entered values, or technical identifiers are added to the catalog.
 
 **Verification:**
-- [ ] Run focused web translation and interface tests.
+- [x] Run focused web translation and interface tests.
 
 **Dependencies:** Task 1
 
 **Files likely touched:** `ErpShell.tsx`, `LoginModal.tsx`, web catalog files, focused web tests
 **Estimated scope:** Medium
 
-### Task 4: Migrate web dashboard and install-prompt text
+### Task 4: Migrate web dashboard text
 
-**Description:** Catalog the dashboard and service-worker registration/install prompt text, including dynamic status and accessibility labels.
+**Description:** Catalog dashboard UI text, dynamic status, chart tooltips, and accessibility labels. The service-worker registrar does not render an install prompt, so this task does not add one.
 
 **Acceptance criteria:**
-- [ ] Dashboard and install-prompt UI text is editable through the existing web translation editor.
-- [ ] Dynamic messages use stable templates and preserve runtime values.
-- [ ] Existing navigation and install behavior is unchanged.
+- [x] Dashboard UI text is editable through the existing web translation editor.
+- [x] Dynamic messages use stable templates and preserve runtime values.
+- [x] Service-worker registration behavior is unchanged; no new install prompt is introduced.
 
 **Verification:**
-- [ ] Run focused web translation and interface tests.
+- [x] Run focused web translation and interface tests.
 
 **Dependencies:** Task 1
 
