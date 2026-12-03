@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { KeyRound, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import type { TranslationDict } from "@/lib/i18n";
 import { UserRole } from "@/types/erp";
 
 interface LoginModalProps {
@@ -13,9 +14,10 @@ interface LoginModalProps {
   }) => void;
   onClose: () => void;
   canClose?: boolean;
+  text: TranslationDict["login"];
 }
 
-export function LoginModal({ onSuccess, onClose, canClose = true }: LoginModalProps) {
+export function LoginModal({ onSuccess, onClose, canClose = true, text }: LoginModalProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +45,15 @@ export function LoginModal({ onSuccess, onClose, canClose = true }: LoginModalPr
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Login failed");
+      if (!res.ok) {
+        const statusMessages: Record<number, string> = {
+          400: text.emailPasswordRequired,
+          401: text.invalidCredentials,
+          503: text.authServiceUnavailable,
+        };
+        const serverMessage = typeof data.error === "string" ? data.error : undefined;
+        throw new Error(statusMessages[res.status] ?? serverMessage ?? text.loginFailed);
+      }
       onSuccess({
         token: data.token,
         fullName: data.user.fullName,
@@ -51,7 +61,7 @@ export function LoginModal({ onSuccess, onClose, canClose = true }: LoginModalPr
         email,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed");
+      setError(err instanceof Error ? err.message : text.authenticationFailed);
     } finally {
       setLoading(false);
     }
@@ -74,11 +84,11 @@ export function LoginModal({ onSuccess, onClose, canClose = true }: LoginModalPr
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
             <span id="login-dialog-title" className="text-sm font-semibold">
-              JWT Operator Sign-In (RBAC)
+              {text.title}
             </span>
           </div>
           {canClose ? (
-            <button type="button" onClick={onClose} className="chip" aria-label="Close sign-in dialog">
+            <button type="button" onClick={onClose} className="chip" aria-label={text.closeDialog}>
               <X className="h-4 w-4" />
             </button>
           ) : (
@@ -88,11 +98,11 @@ export function LoginModal({ onSuccess, onClose, canClose = true }: LoginModalPr
 
         <form onSubmit={submitLogin} className="space-y-3">
           <label className="block space-y-1">
-            <span className="field-label">Operator Email</span>
+            <span className="field-label">{text.operatorEmail}</span>
             <input ref={emailRef} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="field w-full mono" />
           </label>
           <label className="block space-y-1">
-            <span className="field-label">Password</span>
+            <span className="field-label">{text.password}</span>
             <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="field w-full mono" />
           </label>
 
@@ -104,7 +114,7 @@ export function LoginModal({ onSuccess, onClose, canClose = true }: LoginModalPr
             className="btn btn-primary w-full"
           >
             {loading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
-            {loading ? "Authenticating..." : "Sign In & Issue JWT"}
+            {loading ? text.authenticating : text.signInIssueJwt}
           </button>
         </form>
 

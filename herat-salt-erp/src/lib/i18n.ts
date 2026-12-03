@@ -40,6 +40,19 @@ export interface TranslationDict {
     roleLabel: string;
     simulateOffline: string;
   };
+  login: {
+    title: string;
+    closeDialog: string;
+    operatorEmail: string;
+    password: string;
+    authenticating: string;
+    signInIssueJwt: string;
+    loginFailed: string;
+    authenticationFailed: string;
+    emailPasswordRequired: string;
+    invalidCredentials: string;
+    authServiceUnavailable: string;
+  };
   roles: Record<UserRole, string>;
   kpi: {
     extractedToday: string;
@@ -182,6 +195,19 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       fxRate: "Locked FX",
       roleLabel: "Active Role",
       simulateOffline: "Simulate Mine Offline",
+    },
+    login: {
+      title: "JWT Operator Sign-In (RBAC)",
+      closeDialog: "Close sign-in dialog",
+      operatorEmail: "Operator Email",
+      password: "Password",
+      authenticating: "Authenticating...",
+      signInIssueJwt: "Sign In & Issue JWT",
+      loginFailed: "Login failed",
+      authenticationFailed: "Authentication failed",
+      emailPasswordRequired: "Email and password required",
+      invalidCredentials: "Invalid credentials",
+      authServiceUnavailable: "Authentication service unavailable",
     },
     roles: {
       MINE_OWNER: "Mine Owner / MD",
@@ -352,6 +378,19 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       roleLabel: "نقش فعلی",
       simulateOffline: "شبیه‌سازی قطع اینترنت",
     },
+    login: {
+      title: "JWT Operator Sign-In (RBAC)",
+      closeDialog: "Close sign-in dialog",
+      operatorEmail: "Operator Email",
+      password: "Password",
+      authenticating: "Authenticating...",
+      signInIssueJwt: "Sign In & Issue JWT",
+      loginFailed: "Login failed",
+      authenticationFailed: "Authentication failed",
+      emailPasswordRequired: "Email and password required",
+      invalidCredentials: "Invalid credentials",
+      authServiceUnavailable: "Authentication service unavailable",
+    },
     roles: {
       MINE_OWNER: "مالک معدن / رئیس",
       SITE_OPS_MANAGER: "مدیر عملیات ساحه",
@@ -520,6 +559,19 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       fxRate: "ثبت شوی اسعار نرخ",
       roleLabel: "فعال رول",
       simulateOffline: "د انټرنیټ پرېکېدل وازمویئ",
+    },
+    login: {
+      title: "JWT Operator Sign-In (RBAC)",
+      closeDialog: "Close sign-in dialog",
+      operatorEmail: "Operator Email",
+      password: "Password",
+      authenticating: "Authenticating...",
+      signInIssueJwt: "Sign In & Issue JWT",
+      loginFailed: "Login failed",
+      authenticationFailed: "Authentication failed",
+      emailPasswordRequired: "Email and password required",
+      invalidCredentials: "Invalid credentials",
+      authServiceUnavailable: "Authentication service unavailable",
     },
     roles: {
       MINE_OWNER: "د کان مالک / رئیس",
