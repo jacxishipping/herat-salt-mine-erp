@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { DataTableLocale } from "@/components/DataTable";
+import { DataTableLocale, DataTableTranslationOverrides } from "@/components/DataTable";
 import {
   BarChart3,
   BookOpen,
@@ -57,6 +57,7 @@ import {
   QcLabTest,
   SupplierBill,
   TonnageContract,
+  TranslationCatalog,
   UserRole,
   Warehouse,
   WarehouseStockItem,
@@ -85,6 +86,7 @@ import { isParityTab, LaborDesk, ParityPage } from "./ParityModules";
 import { HrHseModule } from "./HrHseModule";
 import { AuditLogModule } from "./AuditLogModule";
 import { LoginModal } from "./LoginModal";
+import { applyTranslationOverrides } from "@/lib/runtime-translations";
 
 function subscribeOnlineStatus(onChange: () => void) {
   window.addEventListener("online", onChange);
@@ -106,6 +108,31 @@ function subscribeToSession(onChange: () => void) {
 }
 function getSessionSnapshot() {
   try { return sessionStorage.getItem("herat-erp-session"); } catch { return null; }
+}
+
+let inMemoryLanguage: LangCode = "en";
+
+function subscribeToLanguagePreference(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener("herat-erp-language-change", onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener("herat-erp-language-change", onChange);
+  };
+}
+
+function getLanguagePreference(): LangCode {
+  try {
+    const saved = window.localStorage.getItem("herat-erp-language");
+    if (saved === "fa" || saved === "ps") {
+      inMemoryLanguage = saved;
+      return saved;
+    }
+    inMemoryLanguage = "en";
+    return "en";
+  } catch {
+    return inMemoryLanguage;
+  }
 }
 
 async function responsePayload(response: Response, fallback: string): Promise<Record<string, unknown>> {
@@ -139,7 +166,16 @@ type ActiveTab =
 
 export function ErpShell() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [lang, setLang] = useState<LangCode>("en");
+  const lang = useSyncExternalStore(subscribeToLanguagePreference, getLanguagePreference, (): LangCode => "en");
+  const setLang = useCallback((next: LangCode) => {
+    inMemoryLanguage = next;
+    try {
+      window.localStorage.setItem("herat-erp-language", next);
+    } catch {
+      // Storage may be disabled; language selection remains available for the current session.
+    }
+    window.dispatchEvent(new Event("herat-erp-language-change"));
+  }, []);
   const [currency, setCurrency] = useState<CurrencyCode>("AFN");
   const sessionSnapshot = useSyncExternalStore(subscribeToSession, getSessionSnapshot, () => null);
   const session = useMemo(() => parseSession(sessionSnapshot), [sessionSnapshot]);
@@ -178,6 +214,7 @@ export function ErpShell() {
   const [consumables, setConsumables] = useState<ConsumableItem[]>([]);
   const [governmentObligations, setGovernmentObligations] = useState<GovernmentObligation[]>([]);
   const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [translationCatalog, setTranslationCatalog] = useState<TranslationCatalog>({ en: {}, fa: {}, ps: {} });
   const [mompRoyalties, setMompRoyalties] = useState<MompRoyaltyAssessment[]>([]);
   const [payrollRecords, setPayrollRecords] = useState<EmployeePayrollRecord[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
@@ -187,8 +224,8 @@ export function ErpShell() {
   const [isLoadingState, setIsLoadingState] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const t = TRANSLATIONS[lang];
-  const t2 = PHASE2_TRANSLATIONS[lang];
+  const t = applyTranslationOverrides(TRANSLATIONS[lang], translationCatalog[lang]);
+  const t2 = applyTranslationOverrides(PHASE2_TRANSLATIONS[lang], translationCatalog[lang]);
   const effectiveOnline = isBrowserOnline && !isOfflineSimulated;
 
   const authHeaders = useCallback((): Record<string, string> => {
@@ -264,6 +301,7 @@ export function ErpShell() {
       setConsumables(data.consumables || []); setGovernmentObligations(data.governmentObligations || []);
       if (data.appSettings) setAppSettings(data.appSettings);
       setMompRoyalties(data.mompRoyalties || []); setPayrollRecords(data.payrollRecords || []);
+      if (data.translationCatalog) setTranslationCatalog(data.translationCatalog);
       setPpeIssuances(data.ppeIssuances || []);
       setTickets([...pending.tickets, ...(data.weighbridgeTickets || [])]);
       setExtractionLogs([...pending.extractions, ...(data.extractionLogs || [])]);
@@ -466,6 +504,7 @@ export function ErpShell() {
 
   return (
     <DataTableLocale.Provider value={lang}>
+    <DataTableTranslationOverrides.Provider value={translationCatalog[lang]}>
     <div className="erp-shell">
       {/* Sidebar */}
       <aside className={`erp-sidebar no-print ${isNavOpen ? "mobile-open" : ""}`}>
@@ -622,7 +661,7 @@ export function ErpShell() {
             <ProcessingInventoryModule t={t} t2={t2} lang={lang} role={role} warehouses={warehouses} warehouseStock={warehouseStock} tickets={tickets} inventoryTransfers={inventoryTransfers} processingBatches={processingBatches} onCreateBatch={handleCreateBatch} onCreateTransfer={handleCreateTransfer} />
           )}
           {role && activeTab === "settings" && (
-            <SettingsModule role={role} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} />
+            <SettingsModule role={role} lang={lang} onLanguageChange={setLang} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} />
           )}
           {role && activeTab === "reports" && (
             <ReportsModule role={role} tickets={tickets} customers={customers} mineExpenses={mineExpenses} />
@@ -655,6 +694,7 @@ export function ErpShell() {
         </div>
       )}
     </div>
+    </DataTableTranslationOverrides.Provider>
     </DataTableLocale.Provider>
   );
 }

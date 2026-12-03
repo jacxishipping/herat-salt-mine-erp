@@ -9,6 +9,20 @@ public static class LocalizationService
     public static FlowDirection GetFlowDirection(LangCode lang) =>
         lang == LangCode.EN ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
 
+    public static Dictionary<string, string> ApplyOverrides(
+        Dictionary<string, string> defaults,
+        Dictionary<string, string>? overrides)
+    {
+        var result = new Dictionary<string, string>(defaults);
+        if (overrides is null) return result;
+        foreach (var (key, value) in overrides)
+        {
+            if (!string.IsNullOrWhiteSpace(value) && result.ContainsKey(key))
+                result[key] = value;
+        }
+        return result;
+    }
+
     public static Dictionary<string, string> GetStrings(LangCode lang) => lang switch
     {
         LangCode.FA => new()

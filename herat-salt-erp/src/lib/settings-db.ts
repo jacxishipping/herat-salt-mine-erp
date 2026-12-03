@@ -7,7 +7,9 @@ import {
   OperatorAccount,
   UserRole,
   Warehouse,
+  TranslationCatalog,
 } from "@/types/erp";
+import { validateTranslationCatalog } from "@/lib/runtime-translations";
 
 const ROLES = new Set<UserRole>([
   "MINE_OWNER",
@@ -72,6 +74,44 @@ export async function readAppSettings(): Promise<AppSettings | null> {
     mompRoyaltyRateAfnPerMt: Number(row.momp_royalty_rate_afn_mt),
     defaultMarginPct: Number(row.default_margin_pct),
   };
+}
+
+export async function readTranslationCatalog(): Promise<TranslationCatalog | null> {
+  const pool = getPgPool();
+  if (!pool) return null;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS translation_catalog (
+      id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+      catalog JSONB NOT NULL DEFAULT '{"en":{},"fa":{},"ps":{}}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(
+    `INSERT INTO translation_catalog (id, catalog) VALUES (1, '{"en":{},"fa":{},"ps":{}}'::jsonb)
+     ON CONFLICT (id) DO NOTHING`
+  );
+  const result = await pool.query(`SELECT catalog FROM translation_catalog WHERE id = 1`);
+  if (!result.rows[0]?.catalog) return null;
+  return validateTranslationCatalog(result.rows[0].catalog);
+}
+
+export async function writeTranslationCatalog(catalog: TranslationCatalog): Promise<void> {
+  const validated = validateTranslationCatalog(catalog);
+  const pool = getPgPool();
+  if (!pool) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS translation_catalog (
+      id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+      catalog JSONB NOT NULL DEFAULT '{"en":{},"fa":{},"ps":{}}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(
+    `INSERT INTO translation_catalog (id, catalog, updated_at)
+     VALUES (1, $1::jsonb, NOW())
+     ON CONFLICT (id) DO UPDATE SET catalog = EXCLUDED.catalog, updated_at = NOW()`,
+    [JSON.stringify(validated)]
+  );
 }
 
 export async function writeAppSettings(settings: AppSettings, usdToAfn: number, lockedBy: string | null): Promise<void> {

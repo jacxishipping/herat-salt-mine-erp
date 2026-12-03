@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,6 +13,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 using HeratSaltErp.Models;
 using HeratSaltErp.Services;
 
@@ -34,6 +37,34 @@ public sealed class RelayCommand : ICommand
         add => CommandManager.RequerySuggested += value;
         remove => CommandManager.RequerySuggested -= value;
     }
+}
+
+public sealed class TranslationEditorRow : INotifyPropertyChanged
+{
+    private string _override;
+
+    public TranslationEditorRow(string key, string defaultValue, string overrideValue)
+    {
+        Key = key;
+        DefaultValue = defaultValue;
+        _override = overrideValue;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public string Key { get; }
+    public string DefaultValue { get; }
+    public string Override
+    {
+        get => _override;
+        set
+        {
+            if (_override == value) return;
+            _override = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Override)));
+            OverrideChanged?.Invoke(this, value);
+        }
+    }
+    public event Action<TranslationEditorRow, string>? OverrideChanged;
 }
 
 public sealed class MainViewModel : INotifyPropertyChanged
@@ -75,6 +106,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<MineExpense> MineExpenses { get; }
     public ObservableCollection<GovernmentObligation> GovernmentObligations { get; }
     public ObservableCollection<AuditLogEntry> AuditLogs { get; }
+    public ObservableCollection<TranslationEditorRow> TranslationRows { get; } = new();
+    public IReadOnlyList<LangCode> AllLanguages { get; } = Enum.GetValues<LangCode>();
 
     // Reference Lists
     public IReadOnlyList<UserRole> AllRoles { get; } = Enum.GetValues<UserRole>();
@@ -125,16 +158,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             _lang = value;
-            Strings = LocalizationService.GetStrings(value);
+            RefreshCurrentStrings();
             OnPropertyChanged();
             OnPropertyChanged(nameof(WindowFlowDirection));
-            OnPropertyChanged(nameof(Strings));
             OnPropertyChanged(nameof(ActiveBreadcrumb));
         }
     }
 
     public FlowDirection WindowFlowDirection => LocalizationService.GetFlowDirection(CurrentLang);
     public Dictionary<string, string> Strings { get; private set; } = LocalizationService.GetStrings(LangCode.EN);
+    private LangCode _translationEditLang = LangCode.EN;
+    public LangCode TranslationEditLang
+    {
+        get => _translationEditLang;
+        set { _translationEditLang = value; OnPropertyChanged(); RefreshTranslationRows(); }
+    }
+    private string _translationSearch = "";
+    public string TranslationSearch
+    {
+        get => _translationSearch;
+        set { _translationSearch = value; OnPropertyChanged(); RefreshTranslationRows(); }
+    }
 
     private CurrencyCode _currency = CurrencyCode.AFN;
     public CurrencyCode CurrentCurrency
@@ -641,11 +685,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand ToggleOperatorCommand { get; }
     public ICommand SyncQueueCommand { get; }
     public ICommand ExportCsvCommand { get; }
+    public ICommand ResetTranslationsCommand { get; }
+    public ICommand ImportTranslationsCommand { get; }
+    public ICommand ExportTranslationsCommand { get; }
 
     public MainViewModel()
     {
         AvailableComPorts = _kantaService.GetAvailablePorts();
         _snapshot = _dataService.LoadOrSeed();
+        _snapshot.Settings.TranslationCatalog ??= new TranslationCatalog();
         _usdToAfn = _snapshot.UsdToAfn;
         SettingsCompanyName = _snapshot.Settings.CompanyName;
         SettingsMompLicense = _snapshot.Settings.MompLicenseNo;
@@ -656,6 +704,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SettingsComPort = _snapshot.Settings.ComPort;
         SettingsBaudRate = _snapshot.Settings.BaudRate;
         SettingsSyncUrl = _snapshot.Settings.SyncApiBaseUrl;
+        RefreshTranslationRows();
 
         Zones = new(_snapshot.Zones);
         FleetAssets = new(_snapshot.FleetAssets);
@@ -742,6 +791,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         IssueConsumableCommand = new RelayCommand(p => AdjustConsumable(p as ConsumableItem, false));
         PrintExecutiveReportCommand = new RelayCommand(_ => PrintExecutiveReport());
         SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
+        ResetTranslationsCommand = new RelayCommand(_ =>
+        {
+            TranslationOverridesForEdit.Clear();
+            RefreshTranslationRows();
+            RefreshCurrentStrings();
+            ShowToast("Translation overrides reset.");
+        });
+        ImportTranslationsCommand = new RelayCommand(_ => ImportTranslations());
+        ExportTranslationsCommand = new RelayCommand(_ => ExportTranslations());
         TestKantaPortCommand = new RelayCommand(_ => TestKantaPort());
         BackupDatabaseCommand = new RelayCommand(_ => BackupDatabase());
         AddOperatorCommand = new RelayCommand(_ => AddOperator());
@@ -1219,6 +1277,112 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AddAudit("supplier_bills", bill.BillNumber, "STATUS_UPDATE", $"Paid vendor bill {bill.BillNumber} ({bill.AmountAfn:N0} AFN)");
         PersistAndRefresh();
         ShowToast($"Paid {bill.BillNumber} via Hawala");
+    }
+
+    private Dictionary<string, string> TranslationOverridesForEdit =>
+        TranslationEditLang switch
+        {
+            LangCode.FA => _snapshot.Settings.TranslationCatalog.Fa,
+            LangCode.PS => _snapshot.Settings.TranslationCatalog.Ps,
+            _ => _snapshot.Settings.TranslationCatalog.En
+        };
+
+    private void RefreshCurrentStrings()
+    {
+        var overrides = CurrentLang switch
+        {
+            LangCode.FA => _snapshot.Settings.TranslationCatalog.Fa,
+            LangCode.PS => _snapshot.Settings.TranslationCatalog.Ps,
+            _ => _snapshot.Settings.TranslationCatalog.En
+        };
+        Strings = LocalizationService.ApplyOverrides(LocalizationService.GetStrings(CurrentLang), overrides);
+        OnPropertyChanged(nameof(Strings));
+    }
+
+    private void RefreshTranslationRows()
+    {
+        TranslationRows.Clear();
+        var defaults = LocalizationService.GetStrings(TranslationEditLang);
+        var overrides = TranslationOverridesForEdit;
+        foreach (var pair in defaults.OrderBy(item => item.Key))
+        {
+            overrides.TryGetValue(pair.Key, out var overrideValue);
+            if (!string.IsNullOrWhiteSpace(TranslationSearch))
+            {
+                var needle = TranslationSearch.Trim();
+                if (!pair.Key.Contains(needle, StringComparison.OrdinalIgnoreCase) &&
+                    !pair.Value.Contains(needle, StringComparison.OrdinalIgnoreCase) &&
+                    !(overrideValue?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false))
+                    continue;
+            }
+            var row = new TranslationEditorRow(pair.Key, pair.Value, overrideValue ?? "");
+            row.OverrideChanged += OnTranslationOverrideChanged;
+            TranslationRows.Add(row);
+        }
+    }
+
+    private void ImportTranslations()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "JSON translation catalog (*.json)|*.json",
+            Title = "Import Translation Catalog"
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var catalog = JsonSerializer.Deserialize<TranslationCatalog>(
+                File.ReadAllText(dialog.FileName),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (catalog is null) throw new InvalidDataException("Translation catalog is empty.");
+            foreach (var (lang, overrides) in new[]
+            {
+                (LangCode.EN, catalog.En),
+                (LangCode.FA, catalog.Fa),
+                (LangCode.PS, catalog.Ps)
+            })
+            {
+                var validKeys = LocalizationService.GetStrings(lang).Keys;
+                foreach (var key in overrides.Keys)
+                {
+                    if (!validKeys.Contains(key)) throw new InvalidDataException($"Unknown {lang} translation key: {key}");
+                }
+            }
+            _snapshot.Settings.TranslationCatalog = catalog;
+            RefreshTranslationRows();
+            RefreshCurrentStrings();
+            ShowToast("Translation catalog imported.");
+        }
+        catch (Exception exception)
+        {
+            ShowToast($"Import failed: {exception.Message}");
+        }
+    }
+
+    private void ExportTranslations()
+    {
+        var dialog = new SaveFileDialog
+        {
+            Filter = "JSON translation catalog (*.json)|*.json",
+            FileName = "herat-salt-erp-translations.json",
+            Title = "Export Translation Catalog"
+        };
+        if (dialog.ShowDialog() != true) return;
+        var json = JsonSerializer.Serialize(
+            _snapshot.Settings.TranslationCatalog,
+            new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(dialog.FileName, json);
+        ShowToast("Translation catalog exported.");
+    }
+
+    private void OnTranslationOverrideChanged(TranslationEditorRow row, string value)
+    {
+        var overrides = TranslationOverridesForEdit;
+        if (string.IsNullOrWhiteSpace(value))
+            overrides.Remove(row.Key);
+        else
+            overrides[row.Key] = value.Trim();
+        RefreshCurrentStrings();
     }
 
     private void SaveSettings()

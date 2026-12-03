@@ -5,8 +5,10 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronsLeft, ChevronsRight, ChevronLe
 import type { LangCode } from "@/types/erp";
 import { activeTableFilters, paginateTableRows, selectTableRows, tableCsv, tableExportData, tableNumber, type ColumnFilter, type TableCell, type TableColumn, type TableRow, type TableValue, type TableView } from "@/lib/data-table";
 import { DATA_TABLE_LABELS } from "@/lib/data-table-labels";
+import { applyTranslationOverrides } from "@/lib/runtime-translations";
 
 export const DataTableLocale = createContext<LangCode>("en");
+export const DataTableTranslationOverrides = createContext<Record<string, string>>({});
 
 type NativeElement = React.ReactElement<{
   children?: React.ReactNode;
@@ -97,7 +99,8 @@ function downloadFile(content: BlobPart, filename: string, type: string) {
 
 export function DataTable({ tableId, name, children, className = "", numericColumns = NO_COLUMNS, dateColumns = NO_COLUMNS, actionColumns = NO_COLUMNS, filterColumns }: DataTableProps) {
   const lang = useContext(DataTableLocale);
-  const labels = DATA_TABLE_LABELS[lang];
+  const overrides = useContext(DataTableTranslationOverrides);
+  const labels = applyTranslationOverrides(DATA_TABLE_LABELS[lang], overrides);
   const instance = useId();
   const id = `${tableId}-${instance}`;
   const [search, setSearch] = useState("");

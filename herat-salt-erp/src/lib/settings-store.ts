@@ -4,12 +4,15 @@ import {
   isUserRole,
   readAppSettings,
   readOperators,
+  readTranslationCatalog,
   writeAppSettings,
   writeCustomer,
   writeOperator,
   writeWarehouse,
   writeZone,
+  writeTranslationCatalog,
 } from "@/lib/settings-db";
+import { validateTranslationCatalog } from "@/lib/runtime-translations";
 import { erpStore, persistErpStore } from "@/lib/server-store";
 import {
   AppSettings,
@@ -17,6 +20,7 @@ import {
   DEFAULT_APP_SETTINGS,
   MineZone,
   OperatorAccount,
+  TranslationCatalog,
   Warehouse,
 } from "@/types/erp";
 
@@ -41,8 +45,22 @@ function nonNegative(value: unknown, label: string): number {
 export async function refreshSettingsStore(): Promise<void> {
   const settings = await readAppSettings();
   if (settings) erpStore.appSettings = settings;
+  const translationCatalog = await readTranslationCatalog();
+  if (translationCatalog) erpStore.translationCatalog = translationCatalog;
   const operators = await readOperators();
   if (operators.length > 0) erpStore.operators = operators;
+}
+
+export async function saveTranslationSettings(
+  actor: StoreActor,
+  input: unknown
+): Promise<TranslationCatalog> {
+  requireOwner(actor);
+  const catalog = validateTranslationCatalog(input);
+  erpStore.translationCatalog = catalog;
+  await writeTranslationCatalog(catalog);
+  persistErpStore(false);
+  return catalog;
 }
 
 export async function saveCompanySettings(
@@ -179,6 +197,7 @@ export function settingsSnapshot() {
   return {
     appSettings: erpStore.appSettings || { ...DEFAULT_APP_SETTINGS },
     usdToAfn: erpStore.usdToAfn,
+    translationCatalog: erpStore.translationCatalog || { en: {}, fa: {}, ps: {} },
     zones: erpStore.zones,
     warehouses: erpStore.warehouses,
     customers: erpStore.customers,

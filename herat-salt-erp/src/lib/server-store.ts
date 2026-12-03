@@ -40,6 +40,7 @@ import {
   QcLabTest,
   SupplierBill,
   TonnageContract,
+  TranslationCatalog,
   DEFAULT_APP_SETTINGS,
   Warehouse,
   WarehouseStockItem,
@@ -71,6 +72,7 @@ export interface ErpServerState {
   hseIncidents: HseIncident[];
   mineExpenses: MineExpense[];
   appSettings: AppSettings;
+  translationCatalog: TranslationCatalog;
   operators: OperatorAccount[];
   glAccounts: GlAccount[];
   journals: JournalRecord[];
@@ -743,6 +745,7 @@ const initialState: ErpServerState = {
   ],
   mineExpenses: [],
   appSettings: { ...DEFAULT_APP_SETTINGS },
+  translationCatalog: { en: {}, fa: {}, ps: {} },
   operators: [],
   glAccounts: [],
   journals: [],
@@ -807,6 +810,7 @@ function loadPersistedState(): ErpServerState {
   if (containsDemo(state)) stripDemo(state);
   if (!Array.isArray(state.mineExpenses)) state.mineExpenses = [];
   if (!state.appSettings) state.appSettings = { ...DEFAULT_APP_SETTINGS };
+  if (!state.translationCatalog) state.translationCatalog = { en: {}, fa: {}, ps: {} };
   if (!Array.isArray(state.operators)) state.operators = [];
   for (const key of [
     "glAccounts",
