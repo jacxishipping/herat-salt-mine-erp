@@ -181,12 +181,13 @@ This task list extends the existing web and desktop translation editors to cover
 **Description:** Replace scoped WPF literals and view-model messages with catalog-backed strings.
 
 **Acceptance criteria:**
-- [ ] Shell, navigation, login, dashboard, tooltips, and accessibility text are editable from the desktop translation editor.
-- [ ] Locale switching updates active strings without changing authorization or navigation behavior.
-- [ ] Existing translations and English fallback are preserved.
+- [x] Shell, navigation, login, dashboard, tooltips, and accessibility text are editable from the desktop translation editor.
+- [x] Locale switching updates active strings without changing authorization or navigation behavior.
+- [x] Existing translations and English fallback are preserved.
 
 **Verification:**
-- [ ] Run focused desktop localization tests and build.
+- [x] `dotnet test herat-salt-erp-win.tests/HeratSaltErp.Tests.csproj --configuration Release` (11 passed).
+- [x] `dotnet build herat-salt-erp-win/HeratSaltErp.csproj --configuration Release --no-restore`.
 
 **Dependencies:** Task 2
 
@@ -231,8 +232,8 @@ This task list extends the existing web and desktop translation editors to cover
 **Estimated scope:** Medium
 
 ### Checkpoint: Desktop UI
-- [ ] `dotnet test herat-salt-erp-win.tests/HeratSaltErp.Tests.csproj --configuration Release` passes.
-- [ ] Desktop Release build succeeds.
+- [x] `dotnet test herat-salt-erp-win.tests/HeratSaltErp.Tests.csproj --configuration Release` passes.
+- [x] Desktop Release build succeeds.
 - [ ] Catalog-coverage check has no unreviewed desktop UI literals.
 
 ## Phase 4: End-to-End Verification

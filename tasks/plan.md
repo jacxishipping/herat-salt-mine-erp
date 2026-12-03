@@ -48,12 +48,12 @@ Make all application-authored, user-visible text editable through the existing t
 - [x] Existing translation overrides still update visible text at runtime
 
 ### Phase 3: Windows Desktop UI Migration
-- [ ] Task 10: Migrate desktop shell, navigation, login, and dashboard
+- [x] Task 10: Migrate desktop shell, navigation, login, and dashboard
 - [ ] Task 11: Migrate desktop operational screens
 - [ ] Task 12: Migrate desktop finance, governance, and administration screens
 
 ### Checkpoint: Desktop UI
-- [ ] Desktop Release tests and build pass
+- [x] Desktop Release tests and build pass
 - [ ] Desktop migration coverage check reports no unreviewed app-authored UI literals
 - [ ] Catalog reset/import and offline persistence continue to update active strings
 
