@@ -138,12 +138,12 @@ This task list extends the existing web and desktop translation editors to cover
 **Description:** Catalog user-facing text in finance/sales, parity modules, and reporting flows without translating financial data or stored identifiers.
 
 **Acceptance criteria:**
-- [ ] Scoped headings, controls, status labels, prompts, errors, and accessibility text are catalog-backed.
-- [ ] Monetary values, user-entered data, and stored codes retain their existing formatting and meaning.
-- [ ] Runtime locale changes and owner overrides update the catalog-backed text.
+- [x] Scoped headings, controls, status labels, prompts, errors, and accessibility text are catalog-backed.
+- [x] Monetary values, user-entered data, and stored codes retain their existing formatting and meaning.
+- [x] Runtime locale changes and owner overrides update the catalog-backed text.
 
 **Verification:**
-- [ ] Run focused web translation and interface tests.
+- [x] Run focused web translation and interface tests.
 
 **Dependencies:** Task 1
 

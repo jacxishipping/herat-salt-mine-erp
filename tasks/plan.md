@@ -39,7 +39,7 @@ Make all application-authored, user-visible text editable through the existing t
 - [x] Task 5: Migrate web shared forms and dialogs
 - [x] Task 6: Verify editable shared data-table labels
 - [x] Task 7: Migrate web operational modules
-- [ ] Task 8: Migrate web finance, sales, parity, and reports
+- [x] Task 8: Migrate web finance, sales, parity, and reports
 - [ ] Task 9: Migrate web HR/HSE, audit, and translation settings
 
 ### Checkpoint: Web UI

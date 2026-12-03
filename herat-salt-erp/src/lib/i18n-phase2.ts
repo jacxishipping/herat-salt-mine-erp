@@ -179,6 +179,73 @@ export interface Phase2Dict {
       restock: string;
       issue: string;
     };
+    accounting: {
+      title: string;
+      subtitle: string;
+      debit: string;
+      credit: string;
+      amountAfn: string;
+      memo: string;
+      postJournal: string;
+      assets: string;
+      liabilities: string;
+      equity: string;
+      revenue: string;
+      expenses: string;
+      account: string;
+      name: string;
+      type: string;
+      debitColumn: string;
+      creditColumn: string;
+      journal: string;
+      amount: string;
+      memoColumn: string;
+    };
+    expenses: {
+      title: string;
+      subtitle: string;
+      category: string;
+      description: string;
+      payee: string;
+      amountAfn: string;
+      paidFrom: string;
+      receipt: string;
+      recordExpense: string;
+      code: string;
+      amount: string;
+      account: string;
+    };
+    suppliers: {
+      title: string;
+      subtitle: string;
+      supplier: string;
+      category: string;
+      amountAfn: string;
+      dueDate: string;
+      addBill: string;
+      unpaidBill: string;
+      hawalaReference: string;
+      payByHawala: string;
+      bill: string;
+      amount: string;
+      status: string;
+    };
+    obligations: {
+      title: string;
+      subtitle: string;
+      titleField: string;
+      type: string;
+      category: string;
+      ministry: string;
+      budgetAfn: string;
+      dueDate: string;
+      addObligation: string;
+      code: string;
+      budget: string;
+      spent: string;
+      amountPlaceholder: string;
+      recordSpend: string;
+    };
     exports: {
       title: string;
       subtitle: string;
@@ -196,6 +263,9 @@ export interface Phase2Dict {
     consumableCategories: Record<string, string>;
     storeUnits: Record<string, string>;
     borderPosts: Record<string, string>;
+    accountTypes: Record<string, string>;
+    obligationTypes: Record<string, string>;
+    obligationCategories: Record<string, string>;
   };
   hrHse: {
     title: string;
@@ -476,6 +546,91 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         ISLAM_QALA: "Islam Qala",
         TORGHUNDI: "Torghundi",
       },
+      accounting: {
+        title: "Accounting and general ledger",
+        subtitle: "Each journal needs two different accounts and an amount above zero. Balances come from posted lines.",
+        debit: "Debit",
+        credit: "Credit",
+        amountAfn: "Amount AFN",
+        memo: "Memo",
+        postJournal: "Post journal",
+        assets: "Assets",
+        liabilities: "Liabilities",
+        equity: "Equity",
+        revenue: "Revenue",
+        expenses: "Expenses",
+        account: "Account",
+        name: "Name",
+        type: "Type",
+        debitColumn: "Debit",
+        creditColumn: "Credit",
+        journal: "Journal",
+        amount: "Amount",
+        memoColumn: "Memo",
+      },
+      expenses: {
+        title: "Mine expenses and petty cash",
+        subtitle: "The category chooses the expense account. Cash, bank, and hawala choose how it was paid.",
+        category: "Category",
+        description: "Description",
+        payee: "Payee",
+        amountAfn: "Amount AFN",
+        paidFrom: "Paid from",
+        receipt: "Receipt",
+        recordExpense: "Record expense",
+        code: "Code",
+        amount: "Amount",
+        account: "Account",
+      },
+      suppliers: {
+        title: "Suppliers and accounts payable",
+        subtitle: "A new bill stays unpaid and credits accounts payable. Paying it uses hawala and clears that balance.",
+        supplier: "Supplier",
+        category: "Category",
+        amountAfn: "Amount AFN",
+        dueDate: "Due date",
+        addBill: "Add bill",
+        unpaidBill: "Unpaid bill",
+        hawalaReference: "Hawala reference",
+        payByHawala: "Pay by hawala",
+        bill: "Bill",
+        amount: "Amount",
+        status: "Status",
+      },
+      obligations: {
+        title: "Government obligations and CSR builds",
+        subtitle: "Cash payments and build projects keep a budget and the amount already spent.",
+        titleField: "Title",
+        type: "Type",
+        category: "Category",
+        ministry: "Ministry",
+        budgetAfn: "Budget AFN",
+        dueDate: "Due date",
+        addObligation: "Add obligation",
+        code: "Code",
+        budget: "Budget",
+        spent: "Spent",
+        amountPlaceholder: "AFN",
+        recordSpend: "Record spend",
+      },
+      accountTypes: {
+        ASSET: "Asset",
+        LIABILITY: "Liability",
+        EQUITY: "Equity",
+        REVENUE: "Revenue",
+        EXPENSE: "Expense",
+      },
+      obligationTypes: {
+        CASH_PAYMENT: "Cash payment",
+        BUILD_PROJECT: "Build project",
+      },
+      obligationCategories: {
+        ROYALTY: "Royalty",
+        CSR: "Corporate social responsibility",
+        ROAD: "Road",
+        CLINIC: "Clinic",
+        OTHER_GOV: "Other government obligation",
+      },
     },
     hrHse: {
       title: "Workforce Payroll & Mine Safety (HSE)",
@@ -755,6 +910,91 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         ISLAM_QALA: "Islam Qala",
         TORGHUNDI: "Torghundi",
       },
+      accounting: {
+        title: "Accounting and general ledger",
+        subtitle: "Each journal needs two different accounts and an amount above zero. Balances come from posted lines.",
+        debit: "Debit",
+        credit: "Credit",
+        amountAfn: "Amount AFN",
+        memo: "Memo",
+        postJournal: "Post journal",
+        assets: "Assets",
+        liabilities: "Liabilities",
+        equity: "Equity",
+        revenue: "Revenue",
+        expenses: "Expenses",
+        account: "Account",
+        name: "Name",
+        type: "Type",
+        debitColumn: "Debit",
+        creditColumn: "Credit",
+        journal: "Journal",
+        amount: "Amount",
+        memoColumn: "Memo",
+      },
+      expenses: {
+        title: "Mine expenses and petty cash",
+        subtitle: "The category chooses the expense account. Cash, bank, and hawala choose how it was paid.",
+        category: "Category",
+        description: "Description",
+        payee: "Payee",
+        amountAfn: "Amount AFN",
+        paidFrom: "Paid from",
+        receipt: "Receipt",
+        recordExpense: "Record expense",
+        code: "Code",
+        amount: "Amount",
+        account: "Account",
+      },
+      suppliers: {
+        title: "Suppliers and accounts payable",
+        subtitle: "A new bill stays unpaid and credits accounts payable. Paying it uses hawala and clears that balance.",
+        supplier: "Supplier",
+        category: "Category",
+        amountAfn: "Amount AFN",
+        dueDate: "Due date",
+        addBill: "Add bill",
+        unpaidBill: "Unpaid bill",
+        hawalaReference: "Hawala reference",
+        payByHawala: "Pay by hawala",
+        bill: "Bill",
+        amount: "Amount",
+        status: "Status",
+      },
+      obligations: {
+        title: "Government obligations and CSR builds",
+        subtitle: "Cash payments and build projects keep a budget and the amount already spent.",
+        titleField: "Title",
+        type: "Type",
+        category: "Category",
+        ministry: "Ministry",
+        budgetAfn: "Budget AFN",
+        dueDate: "Due date",
+        addObligation: "Add obligation",
+        code: "Code",
+        budget: "Budget",
+        spent: "Spent",
+        amountPlaceholder: "AFN",
+        recordSpend: "Record spend",
+      },
+      accountTypes: {
+        ASSET: "Asset",
+        LIABILITY: "Liability",
+        EQUITY: "Equity",
+        REVENUE: "Revenue",
+        EXPENSE: "Expense",
+      },
+      obligationTypes: {
+        CASH_PAYMENT: "Cash payment",
+        BUILD_PROJECT: "Build project",
+      },
+      obligationCategories: {
+        ROYALTY: "Royalty",
+        CSR: "Corporate social responsibility",
+        ROAD: "Road",
+        CLINIC: "Clinic",
+        OTHER_GOV: "Other government obligation",
+      },
     },
     hrHse: {
       title: "منابع بشری، معاشات و ایمنی معدن (HSE)",
@@ -1033,6 +1273,91 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       borderPosts: {
         ISLAM_QALA: "Islam Qala",
         TORGHUNDI: "Torghundi",
+      },
+      accounting: {
+        title: "Accounting and general ledger",
+        subtitle: "Each journal needs two different accounts and an amount above zero. Balances come from posted lines.",
+        debit: "Debit",
+        credit: "Credit",
+        amountAfn: "Amount AFN",
+        memo: "Memo",
+        postJournal: "Post journal",
+        assets: "Assets",
+        liabilities: "Liabilities",
+        equity: "Equity",
+        revenue: "Revenue",
+        expenses: "Expenses",
+        account: "Account",
+        name: "Name",
+        type: "Type",
+        debitColumn: "Debit",
+        creditColumn: "Credit",
+        journal: "Journal",
+        amount: "Amount",
+        memoColumn: "Memo",
+      },
+      expenses: {
+        title: "Mine expenses and petty cash",
+        subtitle: "The category chooses the expense account. Cash, bank, and hawala choose how it was paid.",
+        category: "Category",
+        description: "Description",
+        payee: "Payee",
+        amountAfn: "Amount AFN",
+        paidFrom: "Paid from",
+        receipt: "Receipt",
+        recordExpense: "Record expense",
+        code: "Code",
+        amount: "Amount",
+        account: "Account",
+      },
+      suppliers: {
+        title: "Suppliers and accounts payable",
+        subtitle: "A new bill stays unpaid and credits accounts payable. Paying it uses hawala and clears that balance.",
+        supplier: "Supplier",
+        category: "Category",
+        amountAfn: "Amount AFN",
+        dueDate: "Due date",
+        addBill: "Add bill",
+        unpaidBill: "Unpaid bill",
+        hawalaReference: "Hawala reference",
+        payByHawala: "Pay by hawala",
+        bill: "Bill",
+        amount: "Amount",
+        status: "Status",
+      },
+      obligations: {
+        title: "Government obligations and CSR builds",
+        subtitle: "Cash payments and build projects keep a budget and the amount already spent.",
+        titleField: "Title",
+        type: "Type",
+        category: "Category",
+        ministry: "Ministry",
+        budgetAfn: "Budget AFN",
+        dueDate: "Due date",
+        addObligation: "Add obligation",
+        code: "Code",
+        budget: "Budget",
+        spent: "Spent",
+        amountPlaceholder: "AFN",
+        recordSpend: "Record spend",
+      },
+      accountTypes: {
+        ASSET: "Asset",
+        LIABILITY: "Liability",
+        EQUITY: "Equity",
+        REVENUE: "Revenue",
+        EXPENSE: "Expense",
+      },
+      obligationTypes: {
+        CASH_PAYMENT: "Cash payment",
+        BUILD_PROJECT: "Build project",
+      },
+      obligationCategories: {
+        ROYALTY: "Royalty",
+        CSR: "Corporate social responsibility",
+        ROAD: "Road",
+        CLINIC: "Clinic",
+        OTHER_GOV: "Other government obligation",
       },
     },
     hrHse: {

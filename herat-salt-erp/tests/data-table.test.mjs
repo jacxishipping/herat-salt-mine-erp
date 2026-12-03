@@ -338,3 +338,44 @@ test("QC, stores, and export options localize display values without changing sa
   assert.ok(exportsHtml.includes("Islam Qala port"));
   assert.ok(exportsHtml.includes("Arrived"));
 });
+
+test("accounting, expenses, suppliers, and obligations use editable labels", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
+  const { ParityPage } = source.load("components/ParityModules.tsx");
+  const base = PHASE2_TRANSLATIONS.en;
+  const t2 = {
+    ...base,
+    reports: {
+      ...base.reports,
+      expenseCategories: { ...base.reports.expenseCategories, EQUIPMENT_REPAIR: "Machine service" },
+    },
+    parity: {
+      ...base.parity,
+      accounting: { ...base.parity.accounting, title: "Ledger override" },
+      accountTypes: { ...base.parity.accountTypes, ASSET: "Asset account" },
+      statuses: { ...base.parity.statuses, UNPAID: "Awaiting payment", PENDING: "Needs review" },
+    },
+  };
+  const props = {
+    t: TRANSLATIONS.en, t2, canFinance: true, canProcess: false, canInventory: false, canExport: false,
+    customers: [], contracts: [], invoices: [], tickets: [], zones: [],
+    glAccounts: [{ code: "1000", name: "Cash", accountType: "ASSET", debitAfn: 100, creditAfn: 0 }],
+    journals: [], supplierBills: [{ billNumber: "B-1", supplierName: "Supplier", category: "SPARE_PARTS", amountAfn: 25, dueDate: "2026-01-01", status: "UNPAID", paymentRef: "" }],
+    qcLabTests: [], exportShipments: [], consumables: [],
+    governmentObligations: [{ obligationCode: "G-1", title: "Road", obligationType: "CASH_PAYMENT", category: "ROAD", ministryOrAgency: "MoMP", budgetOrDueAfn: 100, paidOrSpentAfn: 0, dueDate: "2026-01-01", status: "PENDING" }],
+    mineExpenses: [{ expenseCode: "E-1", category: "EQUIPMENT_REPAIR", description: "Repair", payee: "Supplier", amountAfn: 50, paymentAccountCode: "1000", receiptRef: "", recordedAt: "2026-01-01T00:00:00Z" }],
+    onRun: async () => {},
+  };
+  const accountingHtml = renderToStaticMarkup(React.createElement(ParityPage, { ...props, tab: "accounting" }));
+  const expenseHtml = renderToStaticMarkup(React.createElement(ParityPage, { ...props, tab: "expenses" }));
+  const supplierHtml = renderToStaticMarkup(React.createElement(ParityPage, { ...props, tab: "suppliers" }));
+  const obligationHtml = renderToStaticMarkup(React.createElement(ParityPage, { ...props, tab: "obligations" }));
+
+  assert.ok(accountingHtml.includes("Ledger override"));
+  assert.ok(accountingHtml.includes("Asset account"));
+  assert.ok(expenseHtml.includes("Machine service"));
+  assert.ok(supplierHtml.includes("Awaiting payment"));
+  assert.ok(obligationHtml.includes("Needs review"));
+  assert.ok(obligationHtml.includes('value="CASH_PAYMENT"'));
+});
