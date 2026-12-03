@@ -151,6 +151,51 @@ export interface Phase2Dict {
     paymentTypes: {
       CREDIT: string;
     };
+    qc: {
+      title: string;
+      subtitle: string;
+      batch: string;
+      grade: string;
+      nacl: string;
+      moisture: string;
+      iodine: string;
+      insoluble: string;
+      logTest: string;
+      test: string;
+      result: string;
+    };
+    stores: {
+      title: string;
+      subtitle: string;
+      item: string;
+      category: string;
+      unit: string;
+      onHand: string;
+      reorderAt: string;
+      unitCostAfn: string;
+      addItem: string;
+      sku: string;
+      reorder: string;
+      restock: string;
+      issue: string;
+    };
+    exports: {
+      title: string;
+      subtitle: string;
+      buyer: string;
+      customsDeclaration: string;
+      truckPlate: string;
+      border: string;
+      tons: string;
+      freightAfn: string;
+      createShipment: string;
+      shipment: string;
+      advance: string;
+    };
+    statuses: Record<string, string>;
+    consumableCategories: Record<string, string>;
+    storeUnits: Record<string, string>;
+    borderPosts: Record<string, string>;
   };
   hrHse: {
     title: string;
@@ -356,6 +401,81 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       paymentTypes: {
         CREDIT: "Credit",
       },
+      qc: {
+        title: "QC lab and certificates",
+        subtitle: "Iodized grades pass when NaCl is at least 97, moisture is at most 3, and iodine is 30 to 60 ppm. Other grades pass at 92 percent NaCl.",
+        batch: "Batch",
+        grade: "Grade",
+        nacl: "NaCl %",
+        moisture: "Moisture %",
+        iodine: "Iodine ppm",
+        insoluble: "Insoluble %",
+        logTest: "Log test",
+        test: "Test",
+        result: "Result",
+      },
+      stores: {
+        title: "Consumables and spare parts",
+        subtitle: "Restock of bags or iodate posts to processing. Other restocks post to extraction cost. Issue only reduces the quantity.",
+        item: "Item",
+        category: "Category",
+        unit: "Unit",
+        onHand: "On hand",
+        reorderAt: "Reorder at",
+        unitCostAfn: "Unit cost AFN",
+        addItem: "Add item",
+        sku: "SKU",
+        reorder: "Reorder",
+        restock: "Restock",
+        issue: "Issue",
+      },
+      exports: {
+        title: "Export customs and logistics",
+        subtitle: "A shipment moves from the mine, onto the road, through the border, then to delivery. Freight posts when the border clears.",
+        buyer: "Buyer",
+        customsDeclaration: "Customs declaration",
+        truckPlate: "Truck plate",
+        border: "Border",
+        tons: "Tons",
+        freightAfn: "Freight AFN",
+        createShipment: "Create shipment",
+        shipment: "Shipment",
+        advance: "Advance",
+      },
+      statuses: {
+        ACTIVE: "Active",
+        PENDING: "Pending",
+        FILED: "Filed",
+        PAID: "Paid",
+        ISSUED: "Issued",
+        PARTIAL: "Partially paid",
+        UNPAID: "Unpaid",
+        PASS: "Pass",
+        FAIL: "Fail",
+        AT_MINE: "At mine",
+        IN_TRANSIT: "In transit",
+        BORDER_CLEARED: "Border cleared",
+        DELIVERED: "Delivered",
+        IN_PROGRESS: "In progress",
+        COMPLETED: "Completed",
+      },
+      consumableCategories: {
+        PACKAGING_BAGS: "Packaging bags",
+        POTASSIUM_IODATE: "Potassium iodate",
+        DIESEL: "Diesel",
+        SPARE_PARTS: "Spare parts",
+        OTHER: "Other",
+      },
+      storeUnits: {
+        Units: "Units",
+        Bags: "Bags",
+        Liters: "Liters",
+        Kg: "Kg",
+      },
+      borderPosts: {
+        ISLAM_QALA: "Islam Qala",
+        TORGHUNDI: "Torghundi",
+      },
     },
     hrHse: {
       title: "Workforce Payroll & Mine Safety (HSE)",
@@ -560,6 +680,81 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       paymentTypes: {
         CREDIT: "Credit",
       },
+      qc: {
+        title: "QC lab and certificates",
+        subtitle: "Iodized grades pass when NaCl is at least 97, moisture is at most 3, and iodine is 30 to 60 ppm. Other grades pass at 92 percent NaCl.",
+        batch: "Batch",
+        grade: "Grade",
+        nacl: "NaCl %",
+        moisture: "Moisture %",
+        iodine: "Iodine ppm",
+        insoluble: "Insoluble %",
+        logTest: "Log test",
+        test: "Test",
+        result: "Result",
+      },
+      stores: {
+        title: "Consumables and spare parts",
+        subtitle: "Restock of bags or iodate posts to processing. Other restocks post to extraction cost. Issue only reduces the quantity.",
+        item: "Item",
+        category: "Category",
+        unit: "Unit",
+        onHand: "On hand",
+        reorderAt: "Reorder at",
+        unitCostAfn: "Unit cost AFN",
+        addItem: "Add item",
+        sku: "SKU",
+        reorder: "Reorder",
+        restock: "Restock",
+        issue: "Issue",
+      },
+      exports: {
+        title: "Export customs and logistics",
+        subtitle: "A shipment moves from the mine, onto the road, through the border, then to delivery. Freight posts when the border clears.",
+        buyer: "Buyer",
+        customsDeclaration: "Customs declaration",
+        truckPlate: "Truck plate",
+        border: "Border",
+        tons: "Tons",
+        freightAfn: "Freight AFN",
+        createShipment: "Create shipment",
+        shipment: "Shipment",
+        advance: "Advance",
+      },
+      statuses: {
+        ACTIVE: "Active",
+        PENDING: "Pending",
+        FILED: "Filed",
+        PAID: "Paid",
+        ISSUED: "Issued",
+        PARTIAL: "Partially paid",
+        UNPAID: "Unpaid",
+        PASS: "Pass",
+        FAIL: "Fail",
+        AT_MINE: "At mine",
+        IN_TRANSIT: "In transit",
+        BORDER_CLEARED: "Border cleared",
+        DELIVERED: "Delivered",
+        IN_PROGRESS: "In progress",
+        COMPLETED: "Completed",
+      },
+      consumableCategories: {
+        PACKAGING_BAGS: "Packaging bags",
+        POTASSIUM_IODATE: "Potassium iodate",
+        DIESEL: "Diesel",
+        SPARE_PARTS: "Spare parts",
+        OTHER: "Other",
+      },
+      storeUnits: {
+        Units: "Units",
+        Bags: "Bags",
+        Liters: "Liters",
+        Kg: "Kg",
+      },
+      borderPosts: {
+        ISLAM_QALA: "Islam Qala",
+        TORGHUNDI: "Torghundi",
+      },
     },
     hrHse: {
       title: "منابع بشری، معاشات و ایمنی معدن (HSE)",
@@ -763,6 +958,81 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       },
       paymentTypes: {
         CREDIT: "Credit",
+      },
+      qc: {
+        title: "QC lab and certificates",
+        subtitle: "Iodized grades pass when NaCl is at least 97, moisture is at most 3, and iodine is 30 to 60 ppm. Other grades pass at 92 percent NaCl.",
+        batch: "Batch",
+        grade: "Grade",
+        nacl: "NaCl %",
+        moisture: "Moisture %",
+        iodine: "Iodine ppm",
+        insoluble: "Insoluble %",
+        logTest: "Log test",
+        test: "Test",
+        result: "Result",
+      },
+      stores: {
+        title: "Consumables and spare parts",
+        subtitle: "Restock of bags or iodate posts to processing. Other restocks post to extraction cost. Issue only reduces the quantity.",
+        item: "Item",
+        category: "Category",
+        unit: "Unit",
+        onHand: "On hand",
+        reorderAt: "Reorder at",
+        unitCostAfn: "Unit cost AFN",
+        addItem: "Add item",
+        sku: "SKU",
+        reorder: "Reorder",
+        restock: "Restock",
+        issue: "Issue",
+      },
+      exports: {
+        title: "Export customs and logistics",
+        subtitle: "A shipment moves from the mine, onto the road, through the border, then to delivery. Freight posts when the border clears.",
+        buyer: "Buyer",
+        customsDeclaration: "Customs declaration",
+        truckPlate: "Truck plate",
+        border: "Border",
+        tons: "Tons",
+        freightAfn: "Freight AFN",
+        createShipment: "Create shipment",
+        shipment: "Shipment",
+        advance: "Advance",
+      },
+      statuses: {
+        ACTIVE: "Active",
+        PENDING: "Pending",
+        FILED: "Filed",
+        PAID: "Paid",
+        ISSUED: "Issued",
+        PARTIAL: "Partially paid",
+        UNPAID: "Unpaid",
+        PASS: "Pass",
+        FAIL: "Fail",
+        AT_MINE: "At mine",
+        IN_TRANSIT: "In transit",
+        BORDER_CLEARED: "Border cleared",
+        DELIVERED: "Delivered",
+        IN_PROGRESS: "In progress",
+        COMPLETED: "Completed",
+      },
+      consumableCategories: {
+        PACKAGING_BAGS: "Packaging bags",
+        POTASSIUM_IODATE: "Potassium iodate",
+        DIESEL: "Diesel",
+        SPARE_PARTS: "Spare parts",
+        OTHER: "Other",
+      },
+      storeUnits: {
+        Units: "Units",
+        Bags: "Bags",
+        Liters: "Liters",
+        Kg: "Kg",
+      },
+      borderPosts: {
+        ISLAM_QALA: "Islam Qala",
+        TORGHUNDI: "Torghundi",
       },
     },
     hrHse: {

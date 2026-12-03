@@ -278,10 +278,10 @@ test("sales and customer labels honor overrides while localized options keep the
     finance: {
       ...base.finance,
       customerTypes: { ...base.finance.customerTypes, WHOLESALER: "Wholesale account" },
-      statuses: { ...base.finance.statuses, PAID: "Settled" },
     },
     parity: {
       ...base.parity,
+      statuses: { ...base.parity.statuses, PAID: "Settled" },
       sales: { ...base.parity.sales, title: "Sales page override" },
       customers: { ...base.parity.customers, title: "Customer page override" },
     },
@@ -303,4 +303,38 @@ test("sales and customer labels honor overrides while localized options keep the
   assert.ok(customersHtml.includes("Customer page override"));
   assert.ok(customersHtml.includes("Wholesale account"));
   assert.ok(customersHtml.includes('value="WHOLESALER"'));
+});
+
+test("QC, stores, and export options localize display values without changing saved codes", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
+  const { ParityPage } = source.load("components/ParityModules.tsx");
+  const base = PHASE2_TRANSLATIONS.en;
+  const t2 = {
+    ...base,
+    parity: {
+      ...base.parity,
+      qc: { ...base.parity.qc, title: "Quality override" },
+      statuses: { ...base.parity.statuses, PASS: "Meets specification", DELIVERED: "Arrived" },
+      consumableCategories: { ...base.parity.consumableCategories, PACKAGING_BAGS: "Bag inventory" },
+      borderPosts: { ...base.parity.borderPosts, ISLAM_QALA: "Islam Qala port" },
+    },
+  };
+  const props = {
+    t: TRANSLATIONS.en, t2, canFinance: true, canProcess: true, canInventory: true, canExport: true,
+    customers: [], contracts: [], invoices: [], tickets: [], zones: [], glAccounts: [], journals: [],
+    supplierBills: [], qcLabTests: [{ testCode: "QC-1", batchCode: "B-1", saltGrade: "INDUSTRIAL_RAW_ROCK", naClPurityPct: 95, moisturePct: 2, iodinePpm: 0, insolublePct: 1 }],
+    exportShipments: [{ shipmentCode: "EXP-1", buyerName: "Buyer", customsDeclNo: "C-1", truckPlate: "ABC", borderPost: "ISLAM_QALA", tonnageMt: 1, freightAfn: 100, status: "DELIVERED" }],
+    consumables: [], governmentObligations: [], mineExpenses: [], onRun: async () => {},
+  };
+  const qcHtml = renderToStaticMarkup(React.createElement(ParityPage, { ...props, tab: "qc" }));
+  const storesHtml = renderToStaticMarkup(React.createElement(ParityPage, { ...props, tab: "stores" }));
+  const exportsHtml = renderToStaticMarkup(React.createElement(ParityPage, { ...props, tab: "exports" }));
+
+  assert.ok(qcHtml.includes("Quality override"));
+  assert.ok(qcHtml.includes("Meets specification"));
+  assert.ok(storesHtml.includes("Bag inventory"));
+  assert.ok(storesHtml.includes('value="PACKAGING_BAGS"'));
+  assert.ok(exportsHtml.includes("Islam Qala port"));
+  assert.ok(exportsHtml.includes("Arrived"));
 });

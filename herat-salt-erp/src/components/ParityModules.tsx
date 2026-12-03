@@ -168,7 +168,7 @@ function SalesPage({ t, t2, canFinance, customers, contracts, invoices, tickets 
         <div className="text-xs self-end space-y-1"><div>{t2.parity.sales.lineTotal} {money(total)}</div>{buyer ? <div style={{ color: "var(--text-secondary)" }}>{t2.parity.sales.balanceDue} {money(buyer.outstandingAfn)}</div> : null}</div>
         <button className="btn btn-primary self-end">{t2.parity.sales.recordSale}</button>
       </Form> : <Locked />}
-      <Rows headers={[t2.parity.sales.invoice, t2.parity.sales.buyer, t2.parity.sales.tons, t2.parity.sales.total, t2.parity.sales.status]} rows={invoices.slice(0, 40).map((row) => [row.invoiceNumber, row.customerName, String(row.quantityMt), money(row.totalAfn), <span key="s" className={row.status === "PAID" ? "status-dot green" : "status-dot amber"}>{t2.finance.statuses[row.status]}</span>])} />
+      <Rows headers={[t2.parity.sales.invoice, t2.parity.sales.buyer, t2.parity.sales.tons, t2.parity.sales.total, t2.parity.sales.status]} rows={invoices.slice(0, 40).map((row) => [row.invoiceNumber, row.customerName, String(row.quantityMt), money(row.totalAfn), <span key="s" className={row.status === "PAID" ? "status-dot green" : "status-dot amber"}>{t2.parity.statuses[row.status] || row.status}</span>])} />
     </Page>
   );
 }
@@ -204,12 +204,12 @@ function CustomersPage({ t, t2, canFinance, customers, contracts, onRun }: Parit
           <button className="btn btn-primary self-end">{t2.parity.customers.openContract}</button>
         </Form>
       </> : <Locked />}
-      <Rows headers={[t2.parity.customers.contract, t2.parity.sales.buyer, t2.parity.sales.grade, t2.parity.customers.contracted, t2.parity.customers.delivered, t2.parity.customers.price]} rows={contracts.map((row) => [row.contractCode, row.customerName, t.grades[row.saltGrade], String(row.contractedMt), String(row.deliveredMt), money(row.tierPriceAfnPerMt)])} />
+      <Rows headers={[t2.parity.customers.contract, t2.parity.sales.buyer, t2.parity.sales.grade, t2.parity.customers.contracted, t2.parity.customers.delivered, t2.parity.customers.price]} rows={contracts.map((row) => [row.contractCode, row.customerName, gradeLabel(row.saltGrade, t), String(row.contractedMt), String(row.deliveredMt), money(row.tierPriceAfnPerMt)])} />
     </Page>
   );
 }
 
-function QcPage({ canProcess, qcLabTests, onRun }: ParityProps) {
+function QcPage({ t, t2, canProcess, qcLabTests, onRun }: ParityProps) {
   const [batchCode, setBatchCode] = useState("");
   const [saltGrade, setSaltGrade] = useState<SaltGrade>(GRADES[0]);
   const [naClPurityPct, setNaCl] = useState("");
@@ -222,22 +222,22 @@ function QcPage({ canProcess, qcLabTests, onRun }: ParityProps) {
     return { ...row, result: ok ? "PASS" : "FAIL" };
   });
   return (
-    <Page title="QC lab and certificates" subtitle="Iodized grades pass when NaCl is at least 97, moisture is at most 3, and iodine is 30 to 60 ppm. Other grades pass at 92 percent NaCl.">
+    <Page title={t2.parity.qc.title} subtitle={t2.parity.qc.subtitle}>
       {canProcess ? <Form onSubmit={() => onRun("qc", { batchCode, saltGrade, naClPurityPct: Number(naClPurityPct), moisturePct: Number(moisturePct), iodinePpm: Number(iodinePpm), insolublePct: Number(insolublePct) })}>
-        <Field label="Batch" value={batchCode} onChange={setBatchCode} />
-        <Select label="Grade" value={saltGrade} options={GRADES} onChange={setSaltGrade} />
-        <Field label="NaCl %" value={naClPurityPct} onChange={setNaCl} type="number" />
-        <Field label="Moisture %" value={moisturePct} onChange={setMoisture} type="number" />
-        <Field label="Iodine ppm" value={iodinePpm} onChange={setIodine} type="number" />
-        <Field label="Insoluble %" value={insolublePct} onChange={setInsoluble} type="number" />
-        <button className="btn btn-primary self-end">Log test</button>
+        <Field label={t2.parity.qc.batch} value={batchCode} onChange={setBatchCode} />
+        <Select label={t2.parity.qc.grade} value={saltGrade} options={GRADES.map((value) => ({ value, label: t.grades[value] }))} onChange={setSaltGrade} />
+        <Field label={t2.parity.qc.nacl} value={naClPurityPct} onChange={setNaCl} type="number" />
+        <Field label={t2.parity.qc.moisture} value={moisturePct} onChange={setMoisture} type="number" />
+        <Field label={t2.parity.qc.iodine} value={iodinePpm} onChange={setIodine} type="number" />
+        <Field label={t2.parity.qc.insoluble} value={insolublePct} onChange={setInsoluble} type="number" />
+        <button className="btn btn-primary self-end">{t2.parity.qc.logTest}</button>
       </Form> : <Locked />}
-      <Rows headers={["Test", "Batch", "Grade", "NaCl", "Moisture", "Iodine", "Result"]} rows={pass.map((row) => [row.testCode, row.batchCode, row.saltGrade, String(row.naClPurityPct), String(row.moisturePct), String(row.iodinePpm), <span key="r" className={`status-dot ${row.result === "PASS" ? "green" : "rose"}`}>{row.result}</span>])} />
+      <Rows headers={[t2.parity.qc.test, t2.parity.qc.batch, t2.parity.qc.grade, t2.parity.qc.nacl, t2.parity.qc.moisture, t2.parity.qc.iodine, t2.parity.qc.result]} rows={pass.map((row) => [row.testCode, row.batchCode, gradeLabel(row.saltGrade, t), String(row.naClPurityPct), String(row.moisturePct), String(row.iodinePpm), <span key="r" className={`status-dot ${row.result === "PASS" ? "green" : "rose"}`}>{t2.parity.statuses[row.result]}</span>])} />
     </Page>
   );
 }
 
-function StoresPage({ canInventory, consumables, onRun }: ParityProps) {
+function StoresPage({ t2, canInventory, consumables, onRun }: ParityProps) {
   const [itemName, setItemName] = useState("");
   const [category, setCategory] = useState("SPARE_PARTS");
   const [unit, setUnit] = useState("Units");
@@ -246,22 +246,22 @@ function StoresPage({ canInventory, consumables, onRun }: ParityProps) {
   const [unitCostAfn, setUnitCostAfn] = useState("0");
   const [busy, setBusy] = useState(false);
   return (
-    <Page title="Consumables and spare parts" subtitle="Restock of bags or iodate posts to processing. Other restocks post to extraction cost. Issue only reduces the quantity.">
+    <Page title={t2.parity.stores.title} subtitle={t2.parity.stores.subtitle}>
       {canInventory ? <Form onSubmit={() => onRun("consumable", { itemName, category, unit, stockQty: Number(stockQty), reorderLevel: Number(reorderLevel), unitCostAfn: Number(unitCostAfn) })}>
-        <Field label="Item" value={itemName} onChange={setItemName} />
-        <Select label="Category" value={category} options={["PACKAGING_BAGS", "POTASSIUM_IODATE", "DIESEL", "SPARE_PARTS", "OTHER"]} onChange={setCategory} />
-        <Select label="Unit" value={unit} options={["Units", "Bags", "Liters", "Kg"]} onChange={setUnit} />
-        <Field label="On hand" value={stockQty} onChange={setStockQty} type="number" />
-        <Field label="Reorder at" value={reorderLevel} onChange={setReorderLevel} type="number" />
-        <Field label="Unit cost AFN" value={unitCostAfn} onChange={setUnitCostAfn} type="number" />
-        <button className="btn btn-primary self-end">Add item</button>
+        <Field label={t2.parity.stores.item} value={itemName} onChange={setItemName} />
+        <Select label={t2.parity.stores.category} value={category} options={Object.entries(t2.parity.consumableCategories).map(([value, label]) => ({ value, label }))} onChange={setCategory} />
+        <Select label={t2.parity.stores.unit} value={unit} options={Object.entries(t2.parity.storeUnits).map(([value, label]) => ({ value, label }))} onChange={setUnit} />
+        <Field label={t2.parity.stores.onHand} value={stockQty} onChange={setStockQty} type="number" />
+        <Field label={t2.parity.stores.reorderAt} value={reorderLevel} onChange={setReorderLevel} type="number" />
+        <Field label={t2.parity.stores.unitCostAfn} value={unitCostAfn} onChange={setUnitCostAfn} type="number" />
+        <button className="btn btn-primary self-end">{t2.parity.stores.addItem}</button>
       </Form> : <Locked />}
-      <Rows headers={["SKU", "Item", "On hand", "Reorder", ""]} rows={consumables.map((row) => [row.skuCode, row.itemName, <span key="q" className="mono font-semibold" style={{ color: row.stockQty <= row.reorderLevel ? "var(--rose)" : undefined }}>{row.stockQty} {row.unit}</span>, String(row.reorderLevel), <span key="a" className="inline-flex gap-1.5">{canInventory ? <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "restock" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Restock</button> : null}{canInventory ? <button className="btn btn-danger" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "issue" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Issue</button> : null}</span>])} />
+      <Rows headers={[t2.parity.stores.sku, t2.parity.stores.item, t2.parity.stores.onHand, t2.parity.stores.reorder, ""]} rows={consumables.map((row) => [row.skuCode, row.itemName, <span key="q" className="mono font-semibold" style={{ color: row.stockQty <= row.reorderLevel ? "var(--rose)" : undefined }}>{row.stockQty} {row.unit}</span>, String(row.reorderLevel), <span key="a" className="inline-flex gap-1.5">{canInventory ? <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "restock" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.stores.restock}</button> : null}{canInventory ? <button className="btn btn-danger" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "issue" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.stores.issue}</button> : null}</span>])} />
     </Page>
   );
 }
 
-function ExportsPage({ canExport, customers, tickets = [], exportShipments, onRun }: ParityProps) {
+function ExportsPage({ t2, canExport, customers, tickets = [], exportShipments, onRun }: ParityProps) {
   const [buyerName, setBuyerName] = useState("");
   const [customsDeclNo, setCustoms] = useState("");
   const [truckPlate, setPlate] = useState("");
@@ -271,18 +271,18 @@ function ExportsPage({ canExport, customers, tickets = [], exportShipments, onRu
   const [busy, setBusy] = useState(false);
   const statusColors: Record<string, string> = { "AT_MINE": "amber", "IN_TRANSIT": "amber", "BORDER_CLEARED": "green", "DELIVERED": "green" };
   return (
-    <Page title="Export customs and logistics" subtitle="A shipment moves from the mine, onto the road, through the border, then to delivery. Freight posts when the border clears.">
+    <Page title={t2.parity.exports.title} subtitle={t2.parity.exports.subtitle}>
       {canExport ? <Form onSubmit={() => onRun("export", { buyerName, customsDeclNo, truckPlate, borderPost, tonnageMt: Number(tonnageMt), freightAfn: Number(freightAfn) })}>
-        <Select label="Buyer" value={buyerName} options={customers.map((item) => item.companyName)} onChange={setBuyerName} />
-        <Field label="Customs declaration" value={customsDeclNo} onChange={setCustoms} />
-        <Field label="Truck plate" value={truckPlate} onChange={setPlate} list="export-plates" />
+        <Select label={t2.parity.exports.buyer} value={buyerName} options={customers.map((item) => item.companyName)} onChange={setBuyerName} />
+        <Field label={t2.parity.exports.customsDeclaration} value={customsDeclNo} onChange={setCustoms} />
+        <Field label={t2.parity.exports.truckPlate} value={truckPlate} onChange={setPlate} list="export-plates" />
         <datalist id="export-plates">{[...new Set(tickets.map((tk) => tk.truckPlate).filter(Boolean))].slice(0, 40).map((p) => <option key={p} value={p} />)}</datalist>
-        <Select label="Border" value={borderPost} options={["ISLAM_QALA", "TORGHUNDI"]} onChange={setBorder} />
-        <Field label="Tons" value={tonnageMt} onChange={setTons} type="number" />
-        <Field label="Freight AFN" value={freightAfn} onChange={setFreight} type="number" />
-        <button className="btn btn-primary self-end">Create shipment</button>
+        <Select label={t2.parity.exports.border} value={borderPost} options={Object.entries(t2.parity.borderPosts).map(([value, label]) => ({ value, label }))} onChange={setBorder} />
+        <Field label={t2.parity.exports.tons} value={tonnageMt} onChange={setTons} type="number" />
+        <Field label={t2.parity.exports.freightAfn} value={freightAfn} onChange={setFreight} type="number" />
+        <button className="btn btn-primary self-end">{t2.parity.exports.createShipment}</button>
       </Form> : <Locked />}
-      <Rows headers={["Shipment", "Border", "Tons", "Status", ""]} rows={exportShipments.map((row) => [row.shipmentCode, row.borderPost, String(row.tonnageMt), <span key="s" className={`status-dot ${statusColors[row.status] || "amber"}`}>{row.status}</span>, <span key="a" className="inline-flex gap-1.5">{canExport && row.status !== "DELIVERED" ? <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("export-advance", { shipmentCode: row.shipmentCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Advance</button> : null}</span>])} />
+      <Rows headers={[t2.parity.exports.shipment, t2.parity.exports.border, t2.parity.exports.tons, t2.parity.sales.status, ""]} rows={exportShipments.map((row) => [row.shipmentCode, t2.parity.borderPosts[row.borderPost] || row.borderPost, String(row.tonnageMt), <span key="s" className={`status-dot ${statusColors[row.status] || "amber"}`}>{t2.parity.statuses[row.status] || row.status}</span>, <span key="a" className="inline-flex gap-1.5">{canExport && row.status !== "DELIVERED" ? <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("export-advance", { shipmentCode: row.shipmentCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.exports.advance}</button> : null}</span>])} />
     </Page>
   );
 }
@@ -455,4 +455,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 function Empty() { return <p className="px-4 py-4 text-xs" style={{ color: "var(--text-secondary)" }}>No records yet.</p>; }
 function Locked() { return <p className="text-xs" style={{ color: "var(--text-secondary)" }}>Your role cannot change this page.</p>; }
 function accountOptions(accounts: GlAccount[]) { return accounts.map((row) => row.code); }
+function gradeLabel(grade: string, t: TranslationDict) {
+  return Object.entries(t.grades).find(([value]) => value === grade)?.[1] || grade;
+}
 function money(value: number) { return `${Math.round(value).toLocaleString("en-US")} ؋`; }
