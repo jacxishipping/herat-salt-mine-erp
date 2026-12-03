@@ -1,73 +1,258 @@
-# Editable Application Translations
+# Complete UI Translation Catalogs
 
-- [x] **Task 1: Web catalog types and merge logic**
-  - Description: Add catalog types, merge behavior, fallback rules, and unit tests.
-  - Acceptance criteria:
-    - [ ] Overrides merge over built-in values.
-    - [ ] Missing keys fall back safely.
-    - [ ] Invalid values are rejected.
-  - Verification:
-    - [ ] Focused web tests pass.
-  - Dependencies: None
-  - Estimated scope: Small
+This task list extends the existing web and desktop translation editors to cover all application-authored UI text. Existing catalog/editor foundations are already present; the remaining scope is catalog guarantees, missing UI text, and verification.
 
-- [x] **Task 2: Web catalog persistence**
-  - Description: Persist overrides in the settings store and PostgreSQL when available.
-  - Acceptance criteria:
-    - [ ] Catalog survives reload.
-    - [ ] Local store and PostgreSQL paths preserve values.
-  - Verification:
-    - [ ] Web build and focused tests pass.
-  - Dependencies: Task 1
-  - Estimated scope: Medium
+## Phase 1: Catalog Guarantees
 
-- [x] **Task 3: Owner-only settings API**
-  - Description: Add validated read/write for the `translations` settings section.
-  - Acceptance criteria:
-    - [ ] Only mine owners can read or write.
-    - [ ] Import size and keys are validated.
-  - Verification:
-    - [ ] API unit/integration tests pass.
-  - Dependencies: Task 2
-  - Estimated scope: Small
+### Task 1: Define web catalog completeness and safe message formatting
 
-- [x] **Task 4: Web translation editor**
-  - Description: Add language tabs, search, edit, save, reset, import, and export.
-  - Acceptance criteria:
-    - [ ] All built-in keys are editable.
-    - [ ] Search filters key/value rows.
-    - [ ] Save/reset/import/export behave correctly.
-  - Verification:
-    - [ ] Web build, lint, and tests pass.
-  - Dependencies: Task 3
-  - Estimated scope: Large
+**Description:** Establish web catalog key and placeholder rules, preserve English fallback for missing locale values, and reject unknown keys on translation writes.
 
-- [ ] **Task 5: Migrate web UI text**
-  - Description: Replace primary shared and module hardcoded text with catalog keys.
-  - Acceptance criteria:
-    - [ ] Navigation, shared controls, tables, statuses, and settings text are catalog-driven.
-    - [ ] Existing behavior remains unchanged.
-  - Verification:
-    - [ ] Web build, lint, and tests pass.
-  - Dependencies: Task 4
-  - Estimated scope: Large
+**Acceptance criteria:**
+- [x] Catalog entries use stable keys; dynamic templates retain and safely substitute named placeholders.
+- [x] Missing Dari/Pashto entries use the existing English text without changing existing translations.
+- [x] Unknown keys are rejected on save while existing persisted catalogs remain structurally readable.
+- [x] Tests detect catalog-key and placeholder mismatches.
 
-- [x] **Task 6: Windows catalog foundation**
-  - Description: Add catalog overrides to Windows snapshot/settings and merge into localization.
-  - Acceptance criteria:
-    - [ ] Overrides persist locally.
-    - [ ] Missing keys fall back.
-  - Verification:
-    - [ ] Desktop build and tests pass.
-  - Dependencies: Task 3
-  - Estimated scope: Medium
+**Verification:**
+- [x] `node --test tests/runtime-translations.test.mjs tests/settings-store-translations.test.mjs`
 
-- [ ] **Task 7: Windows editor and UI migration**
-  - Description: Add the editor and migrate primary WPF text bindings to resolved keys.
-  - Acceptance criteria:
-    - [ ] Editor supports all languages and reset/import/export.
-    - [ ] Primary WPF pages use catalog values.
-  - Verification:
-    - [ ] Desktop build and tests pass.
-  - Dependencies: Task 6
-  - Estimated scope: Large
+**Dependencies:** None
+
+**Files likely touched:** `runtime-translations.ts`, `settings-store.ts`, `settings-db.ts`, translation tests
+**Estimated scope:** Medium
+
+### Task 2: Complete desktop catalog controls and owner-only editing
+
+**Description:** Align desktop translation editing with the web owner-only policy and verify fallback, placeholder formatting, import/reset, active updates, and offline persistence.
+
+**Acceptance criteria:**
+- [ ] Only owners can edit/import/reset catalog values; other users can still select a language.
+- [ ] Missing locale values fall back to English, and dynamic values are inserted as text.
+- [ ] Import/reset and local persistence update the active localized strings.
+
+**Verification:**
+- [ ] `dotnet test herat-salt-erp-win.tests/HeratSaltErp.Tests.csproj --configuration Release`
+
+**Dependencies:** None
+
+**Files likely touched:** `herat-salt-erp-win/Services/LocalizationService.cs`, `herat-salt-erp-win/ViewModels/MainViewModel.cs`, `herat-salt-erp-win/MainWindow.xaml`, desktop localization tests
+**Estimated scope:** Medium
+
+### Checkpoint: Catalog Guarantees
+- [ ] Tasks 1 and 2 focused tests pass.
+- [ ] Desktop edit controls are owner-gated; language selection remains available to other users.
+
+## Phase 2: Web UI Migration
+
+### Task 3: Migrate web shell and login text
+
+**Description:** Move the app shell, navigation, login, and related accessibility and feedback text into the web catalogs.
+
+**Acceptance criteria:**
+- [ ] All application-authored visible and accessibility text in the scoped shell/login components is catalog-backed.
+- [ ] Existing locale switching and owner overrides update these strings at runtime.
+- [ ] No business codes, user-entered values, or technical identifiers are added to the catalog.
+
+**Verification:**
+- [ ] Run focused web translation and interface tests.
+
+**Dependencies:** Task 1
+
+**Files likely touched:** `ErpShell.tsx`, `LoginModal.tsx`, web catalog files, focused web tests
+**Estimated scope:** Medium
+
+### Task 4: Migrate web dashboard and install-prompt text
+
+**Description:** Catalog the dashboard and service-worker registration/install prompt text, including dynamic status and accessibility labels.
+
+**Acceptance criteria:**
+- [ ] Dashboard and install-prompt UI text is editable through the existing web translation editor.
+- [ ] Dynamic messages use stable templates and preserve runtime values.
+- [ ] Existing navigation and install behavior is unchanged.
+
+**Verification:**
+- [ ] Run focused web translation and interface tests.
+
+**Dependencies:** Task 1
+
+**Files likely touched:** `ExecutiveDashboard.tsx`, `SwRegistrar.tsx`, web catalog files, focused web tests
+**Estimated scope:** Medium
+
+### Task 5: Migrate web shared forms and dialogs
+
+**Description:** Catalog shared validation, dialog, confirmation, and accessibility text.
+
+**Acceptance criteria:**
+- [ ] Shared form and dialog text is editable, including labels, placeholders, tooltips, and validation.
+- [ ] Confirmation and error behavior remains unchanged.
+- [ ] Existing locale switching and owner overrides update these strings at runtime.
+
+**Verification:**
+- [ ] `node --test tests/interface.test.mjs`
+
+**Dependencies:** Task 1
+
+**Files likely touched:** `AsyncForm.tsx`, `Dialog.tsx`, web catalog files, focused web tests
+
+**Estimated scope:** Medium
+
+### Task 6: Migrate web data tables and search/filter labels
+
+**Description:** Catalog table search, filter, empty-state, accessibility, and status-display text while preserving current table behavior.
+
+**Acceptance criteria:**
+- [ ] Table labels and search/filter text are editable through the existing translation editor.
+- [ ] Search and filter behavior remains unchanged and labels follow the active locale.
+- [ ] Displayed status labels are translated without changing stored codes.
+
+**Verification:**
+- [ ] `node --test tests/data-table.test.mjs tests/interface.test.mjs`
+
+**Dependencies:** Task 1
+
+**Files likely touched:** `DataTable.tsx`, data-table catalog, focused web tests
+
+**Estimated scope:** Small
+
+### Task 7: Migrate web operational modules
+
+**Description:** Catalog user-facing text in weighbridge, extraction, and processing/inventory flows, including statuses and dynamic feedback.
+
+**Acceptance criteria:**
+- [ ] All scoped labels, prompts, validation, status labels, errors, and accessibility text are catalog-backed.
+- [ ] Stored status codes and operational data remain unchanged.
+- [ ] Existing English fallback and runtime overrides work for new entries.
+
+**Verification:**
+- [ ] Run focused web translation and interface tests.
+
+**Dependencies:** Task 1
+
+**Files likely touched:** `WeighbridgeModule.tsx`, `ExtractionModule.tsx`, `ProcessingInventoryModule.tsx`, web catalog files, focused web tests
+
+**Estimated scope:** Medium
+
+### Task 8: Migrate web finance, sales, parity, and reports
+
+**Description:** Catalog user-facing text in finance/sales, parity modules, and reporting flows without translating financial data or stored identifiers.
+
+**Acceptance criteria:**
+- [ ] Scoped headings, controls, status labels, prompts, errors, and accessibility text are catalog-backed.
+- [ ] Monetary values, user-entered data, and stored codes retain their existing formatting and meaning.
+- [ ] Runtime locale changes and owner overrides update the catalog-backed text.
+
+**Verification:**
+- [ ] Run focused web translation and interface tests.
+
+**Dependencies:** Task 1
+
+**Files likely touched:** `FinanceSalesModule.tsx`, `ParityModules.tsx`, `ReportsModule.tsx`, web catalog files, focused web tests
+
+**Estimated scope:** Medium
+
+### Task 9: Migrate web HR/HSE, audit, and translation settings
+
+**Description:** Catalog user-facing text in HR/HSE, audit, and the translation-settings experience.
+
+**Acceptance criteria:**
+- [ ] Scoped labels, actions, confirmations, empty states, errors, and accessibility text are catalog-backed.
+- [ ] Role restrictions and audit behavior remain intact.
+- [ ] Existing translation import, reset, and persistence behavior is preserved.
+
+**Verification:**
+- [ ] Run focused web translation and settings-store tests.
+
+**Dependencies:** Task 1
+
+**Files likely touched:** `HrHseModule.tsx`, `AuditLogModule.tsx`, `SettingsModule.tsx`, web catalog files, focused web tests
+
+**Estimated scope:** Medium
+
+### Checkpoint: Web UI
+- [ ] `node --test tests/*.test.mjs` passes.
+- [ ] `npm run lint` and `npm run build` pass from `herat-salt-erp`.
+- [ ] Catalog-coverage check has no unreviewed web UI literals.
+
+## Phase 3: Windows Desktop UI Migration
+
+### Task 10: Migrate desktop shell, navigation, login, and dashboard
+
+**Description:** Replace scoped WPF literals and view-model messages with catalog-backed strings.
+
+**Acceptance criteria:**
+- [ ] Shell, navigation, login, dashboard, tooltips, and accessibility text are editable from the desktop translation editor.
+- [ ] Locale switching updates active strings without changing authorization or navigation behavior.
+- [ ] Existing translations and English fallback are preserved.
+
+**Verification:**
+- [ ] Run focused desktop localization tests and build.
+
+**Dependencies:** Task 2
+
+**Files likely touched:** `herat-salt-erp-win/MainWindow.xaml`, `herat-salt-erp-win/ViewModels/MainViewModel.cs`, `herat-salt-erp-win/Services/LocalizationService.cs`, desktop tests
+
+**Estimated scope:** Medium
+
+### Task 11: Migrate desktop operational screens
+
+**Description:** Catalog text across desktop weighbridge, extraction, processing, quality, inventory, and related operational flows.
+
+**Acceptance criteria:**
+- [ ] Scoped labels, prompts, status labels, errors, dynamic messages, and accessibility text are catalog-backed.
+- [ ] Business codes, records, and workflow behavior remain unchanged.
+- [ ] Locale switching and active overrides update the operational screens.
+
+**Verification:**
+- [ ] Run focused desktop localization tests and build.
+
+**Dependencies:** Task 2
+
+**Files likely touched:** `MainWindow.xaml`, `MainViewModel.cs`, `LocalizationService.cs`, desktop localization tests
+
+**Estimated scope:** Medium
+
+### Task 12: Migrate desktop finance, governance, and administration screens
+
+**Description:** Catalog remaining finance, sales, reporting, HR/HSE, audit, settings, and administration text.
+
+**Acceptance criteria:**
+- [ ] All scoped app-authored text is editable; entered/business data and stored identifiers remain data.
+- [ ] Owner-only translation editing, import/reset, audit behavior, and offline persistence remain intact.
+- [ ] English fallback and existing FA/PS translations are preserved.
+
+**Verification:**
+- [ ] Run focused desktop localization tests and build.
+
+**Dependencies:** Task 2
+
+**Files likely touched:** `MainWindow.xaml`, `MainViewModel.cs`, `LocalizationService.cs`, desktop localization tests
+
+**Estimated scope:** Medium
+
+### Checkpoint: Desktop UI
+- [ ] `dotnet test herat-salt-erp-win.tests/HeratSaltErp.Tests.csproj --configuration Release` passes.
+- [ ] Desktop Release build succeeds.
+- [ ] Catalog-coverage check has no unreviewed desktop UI literals.
+
+## Phase 4: End-to-End Verification
+
+### Task 13: Audit catalog coverage and verify both locale flows
+
+**Description:** Review the full scoped UI surface for missed literals, keep any technical-string exceptions explicit and narrow, and verify locale, authorization, fallback, and RTL behavior on representative screens in both apps.
+
+**Acceptance criteria:**
+- [ ] Coverage checks account for labels, tooltips, accessibility text, validation, errors, statuses, and dynamic messages.
+- [ ] EN, FA, and PS retain expected text fallback and directionality in representative web and desktop screens.
+- [ ] Owners can edit translations in both apps; non-owners cannot edit, and each app retains its separate persistence.
+
+**Verification:**
+- [ ] Run all web tests, lint, and production build.
+- [ ] Run desktop Release tests and build.
+- [ ] Manually verify representative web and desktop screens in EN, FA, and PS.
+
+**Dependencies:** Tasks 1-12
+
+**Files likely touched:** focused coverage tests, any scoped catalogs/components found incomplete, `tasks/plan.md`, `tasks/todo.md`
+
+**Estimated scope:** Medium
