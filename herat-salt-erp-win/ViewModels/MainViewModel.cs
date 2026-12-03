@@ -855,11 +855,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ExportCsvCommand = new RelayCommand(_ => ExportCsv());
         RecalculateSaleQuote();
         if (_dataService.PostgresStatus != "PostgreSQL not configured")
-            ShowToast(_dataService.PostgresStatus);
+            ShowToast(LocalizePostgresStatus(_dataService.PostgresStatus));
     }
 
     public string FormatMoney(double amountAfn) =>
         CurrentCurrency == CurrencyCode.USD ? $"${amountAfn / UsdToAfn:N2}" : $"{Math.Round(amountAfn):N0} ؋";
+
+    private string LocalizePostgresStatus(string status)
+    {
+        const string connectedPrefix = "Connected to PostgreSQL ";
+        const string writeSkippedPrefix = "Connected to PostgreSQL. Last write skipped: ";
+
+        if (status == "PostgreSQL configured") return Strings["PostgresConfigured"];
+        if (status == "PostgreSQL unavailable") return Strings["PostgresUnavailable"];
+        if (status.StartsWith(writeSkippedPrefix, StringComparison.Ordinal))
+            return LocalizationService.FormatTemplate(
+                Strings["PostgresConnectedWriteSkipped"],
+                new Dictionary<string, string> { ["error"] = status[writeSkippedPrefix.Length..] });
+        if (status.StartsWith(connectedPrefix, StringComparison.Ordinal))
+            return LocalizationService.FormatTemplate(
+                Strings["PostgresConnectedDetails"],
+                new Dictionary<string, string> { ["details"] = status[connectedPrefix.Length..] });
+
+        return status;
+    }
 
     private async Task SignInOperatorAsync()
     {
