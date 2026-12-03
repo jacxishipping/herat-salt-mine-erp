@@ -40,13 +40,19 @@ public sealed class ErpDataService
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = false };
 
     public ErpDataService()
-    {
-        var appDir = Path.Combine(
+        : this(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "HeratSaltErp"
-        );
+            "HeratSaltErp",
+            "herat_salt_erp.db"))
+    {
+    }
+
+    internal ErpDataService(string databasePath)
+    {
+        var appDir = Path.GetDirectoryName(databasePath)
+            ?? throw new ArgumentException("Database path must include a directory.", nameof(databasePath));
         Directory.CreateDirectory(appDir);
-        _dbPath = Path.Combine(appDir, "herat_salt_erp.db");
+        _dbPath = databasePath;
         _tokenVaultPath = Path.Combine(appDir, "dpapi_jwt.bin");
         _offlineCredentialPath = Path.Combine(appDir, "dpapi_offline_credentials.bin");
         EnsureSqliteSchema();
@@ -108,6 +114,8 @@ public sealed class ErpDataService
                 var loaded = JsonSerializer.Deserialize<ErpLocalSnapshot>(raw);
                 if (loaded is not null && loaded.Zones.Count > 0)
                 {
+                    loaded.Settings ??= new AppSettings();
+                    loaded.Settings.NavigationOrder = DesktopNavigationOrder.Normalize(loaded.Settings.NavigationOrder);
                     if (loaded.Operators.Count == 0) loaded.Operators = BuildSeedSnapshot().Operators;
                     if (loaded.ChartOfAccounts.Count == 0)
                         loaded.ChartOfAccounts = BuildSeedSnapshot().ChartOfAccounts;
@@ -168,6 +176,13 @@ public sealed class ErpDataService
         WriteSqlite(snapshot);
         if (_postgres.Push(snapshot, SignedInEmail, SignedInRole))
             WriteSqlite(snapshot);
+    }
+
+    public void SaveLocalPreferences(ErpLocalSnapshot snapshot)
+    {
+        snapshot.Settings ??= new AppSettings();
+        snapshot.Settings.NavigationOrder = DesktopNavigationOrder.Normalize(snapshot.Settings.NavigationOrder);
+        WriteSqlite(snapshot);
     }
 
     private void WriteSqlite(ErpLocalSnapshot snapshot)

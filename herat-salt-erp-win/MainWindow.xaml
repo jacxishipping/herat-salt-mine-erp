@@ -61,10 +61,18 @@
                 </StackPanel>
 
                 <!-- SCROLLABLE NAVIGATION WITH SEGOE MDL2 VECTOR ICONS -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer x:Name="NavigationScrollViewer"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              AllowDrop="True"
+                              PreviewMouseLeftButtonDown="Navigation_PreviewMouseLeftButtonDown"
+                              PreviewMouseMove="Navigation_PreviewMouseMove"
+                              PreviewMouseLeftButtonUp="Navigation_PreviewMouseLeftButtonUp"
+                              PreviewKeyDown="Navigation_PreviewKeyDown"
+                              DragOver="Navigation_DragOver"
+                              Drop="Navigation_Drop">
                     <StackPanel>
                         <TextBlock Text="{Binding Strings[NavSectionOperations]}" Style="{StaticResource SectionHeaderStyle}" Margin="10,0,0,6" />
-                        <StackPanel Margin="0,0,0,12">
+                        <StackPanel x:Name="OperationsNavigationItems" Margin="0,0,0,12">
                             <RadioButton GroupName="Nav" IsChecked="True" Style="{StaticResource NavRadioStyle}" Tag="&#xE80F;"
                                          Content="{Binding Strings[NavDashboard]}" Command="{Binding SelectTabCommand}" CommandParameter="Dashboard" />
                             <RadioButton GroupName="Nav" Style="{StaticResource NavRadioStyle}" Tag="&#xE9D9;"
@@ -80,7 +88,7 @@
                         </StackPanel>
 
                         <TextBlock Text="{Binding Strings[NavSectionCommercial]}" Style="{StaticResource SectionHeaderStyle}" Margin="10,0,0,6" />
-                        <StackPanel Margin="0,0,0,12">
+                        <StackPanel x:Name="CommercialNavigationItems" Margin="0,0,0,12">
                             <RadioButton GroupName="Nav" Style="{StaticResource NavRadioStyle}" Tag="&#xE8C7;"
                                          Content="{Binding Strings[NavSales]}" Command="{Binding SelectTabCommand}" CommandParameter="Sales" />
                             <RadioButton GroupName="Nav" Style="{StaticResource NavRadioStyle}" Tag="&#xE716;"
@@ -90,7 +98,7 @@
                         </StackPanel>
 
                         <TextBlock Text="{Binding Strings[NavSectionFinanceGovernance]}" Style="{StaticResource SectionHeaderStyle}" Margin="10,0,0,6" />
-                        <StackPanel Margin="0,0,0,10">
+                        <StackPanel x:Name="FinanceGovernanceNavigationItems" Margin="0,0,0,10">
                             <RadioButton GroupName="Nav" Style="{StaticResource NavRadioStyle}" Tag="&#xE825;"
                                          Content="{Binding Strings[NavFinance]}" Command="{Binding SelectTabCommand}" CommandParameter="Finance" />
                             <RadioButton GroupName="Nav" Style="{StaticResource NavRadioStyle}" Tag="&#xE82D;"

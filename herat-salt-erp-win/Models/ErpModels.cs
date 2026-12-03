@@ -276,6 +276,52 @@ public sealed class AppSettings
     public int BaudRate { get; set; } = 9600;
     public string SyncApiBaseUrl { get; set; } = "http://localhost:3000";
     public TranslationCatalog TranslationCatalog { get; set; } = new();
+    public DesktopNavigationOrder NavigationOrder { get; set; } = new();
+}
+
+public sealed class DesktopNavigationOrder
+{
+    private static readonly string[] DefaultOperations =
+        ["Dashboard", "Weighbridge", "Extraction", "Processing", "QcLab", "Stores"];
+    private static readonly string[] DefaultCommercial =
+        ["Sales", "Customers", "Exports"];
+    private static readonly string[] DefaultFinanceGovernance =
+        ["Finance", "GovObligations", "Accounting", "Expenses", "Suppliers", "Reports", "HrHse", "Audit", "Settings"];
+
+    public List<string> Operations { get; set; } = new(DefaultOperations);
+    public List<string> Commercial { get; set; } = new(DefaultCommercial);
+    public List<string> FinanceGovernance { get; set; } = new(DefaultFinanceGovernance);
+
+    public static DesktopNavigationOrder Normalize(DesktopNavigationOrder? saved) => new()
+    {
+        Operations = NormalizeSection(saved?.Operations, DefaultOperations),
+        Commercial = NormalizeSection(saved?.Commercial, DefaultCommercial),
+        FinanceGovernance = NormalizeSection(saved?.FinanceGovernance, DefaultFinanceGovernance)
+    };
+
+    private static List<string> NormalizeSection(IEnumerable<string>? saved, IReadOnlyCollection<string> defaults)
+    {
+        var allowed = new HashSet<string>(defaults, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<string>();
+
+        if (saved is not null)
+        {
+            foreach (var id in saved)
+            {
+                if (id is not null && allowed.Contains(id) && seen.Add(id))
+                    result.Add(id);
+            }
+        }
+
+        foreach (var id in defaults)
+        {
+            if (seen.Add(id))
+                result.Add(id);
+        }
+
+        return result;
+    }
 }
 
 public sealed class TranslationCatalog
