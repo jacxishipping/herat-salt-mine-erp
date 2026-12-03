@@ -329,7 +329,7 @@ export function ErpShell() {
         headers: authHeaders(),
         body: JSON.stringify({ actorRole: role, tickets: pending.tickets, extractions: pending.extractions, attendance: pending.attendance, hse: pending.hse }),
       });
-      const result = await responsePayload(res, "Offline sync failed");
+      const result = await responsePayload(res, t.shell.feedback.offlineSyncFailed);
       await clearSyncedQueue(
         Array.isArray(result.syncedTicketSyncIds) ? result.syncedTicketSyncIds as string[] : [],
         Array.isArray(result.syncedExtractionSyncIds) ? result.syncedExtractionSyncIds as string[] : [],
@@ -337,9 +337,9 @@ export function ErpShell() {
         Array.isArray(result.syncedHseSyncIds) ? result.syncedHseSyncIds as string[] : []
       );
       await loadErpState();
-      showToast(`Reconciled ${total} offline record(s) from IndexedDB`);
+      showToast(formatTranslationTemplate(t.shell.feedback.reconciledOfflineRecords, { count: total }));
     } finally { setIsSyncing(false); }
-  }, [effectiveOnline, role, authHeaders, loadErpState, showToast]);
+  }, [effectiveOnline, role, authHeaders, loadErpState, showToast, t.shell.feedback.offlineSyncFailed, t.shell.feedback.reconciledOfflineRecords]);
 
   useEffect(() => {
     if (!effectiveOnline || pendingCount === 0) return;
@@ -359,16 +359,16 @@ export function ErpShell() {
       await queueOfflineTicket(offlineTicket);
       setTickets((prev) => [offlineTicket, ...prev]);
       setPendingCount((c) => c + 1);
-      showToast("Saved ticket to IndexedDB offline queue");
+      showToast(t.shell.feedback.ticketSavedOffline);
       return;
     }
     const res = await fetch("/api/v1/weighbridge/tickets", {
       method: "POST", headers: authHeaders(),
       body: JSON.stringify({ ticket: input, actorRole: role }),
     });
-    await responsePayload(res, "Ticket was not issued");
+    await responsePayload(res, t.shell.feedback.ticketNotIssued);
     await loadErpState();
-    showToast("Weighbridge ticket issued & QR sealed");
+    showToast(t.shell.feedback.ticketIssued);
   }
 
   async function handleVoidAction(ticketId: string, action: "REQUEST" | "APPROVE", reason: string) {
@@ -376,9 +376,9 @@ export function ErpShell() {
       method: "POST", headers: authHeaders(),
       body: JSON.stringify({ action, reason, actorName: operatorLabel || "Operator", actorRole: role }),
     });
-    await responsePayload(res, "Void action rejected");
+    await responsePayload(res, t.shell.feedback.voidActionRejected);
     await loadErpState();
-    showToast(action === "APPROVE" ? "Ticket void approved" : "Void requested");
+    showToast(action === "APPROVE" ? t.shell.feedback.ticketVoidApproved : t.shell.feedback.voidRequested);
   }
 
   async function handleCreateExtraction(input: Omit<ExtractionLog, "id" | "syncedAt" | "syncState">) {
@@ -386,91 +386,91 @@ export function ErpShell() {
       const offlineLog: ExtractionLog = { ...input, id: `offline-${input.clientSyncId.slice(0, 8)}`, syncState: "PENDING_SYNC" };
       await queueOfflineExtraction(offlineLog);
       setExtractionLogs((prev) => [offlineLog, ...prev]); setPendingCount((c) => c + 1);
-      showToast("Saved extraction log to offline IndexedDB"); return;
+      showToast(t.shell.feedback.extractionSavedOffline); return;
     }
     const res = await fetch("/api/v1/extraction-logs", { method: "POST", headers: authHeaders(), body: JSON.stringify({ log: input, actorRole: role }) });
-    await responsePayload(res, "Extraction log could not be saved"); await loadErpState(); showToast("Shift extraction log recorded");
+    await responsePayload(res, t.shell.feedback.extractionSaveFailed); await loadErpState(); showToast(t.shell.feedback.extractionRecorded);
   }
 
   async function handleFleetMaintenance(assetId: string, action: "COMPLETE_SERVICE" | "LOG_BREAKDOWN", downtimeDeltaHrs: number, note: string) {
     const res = await fetch("/api/v1/fleet", { method: "POST", headers: authHeaders(), body: JSON.stringify({ assetId, action, downtimeDeltaHrs, note, actorRole: role, actorName: operatorLabel || "Operator" }) });
-    await responsePayload(res, "Fleet update failed"); await loadErpState(); showToast(`Fleet updated: ${action}`);
+    await responsePayload(res, t.shell.feedback.fleetUpdateFailed); await loadErpState(); showToast(formatTranslationTemplate(t.shell.feedback.fleetUpdated, { action }));
   }
 
   async function handleCreateBatch(batch: Omit<ProcessingBatch, "id" | "batchCode" | "shrinkageMt" | "processedAt">) {
     const res = await fetch("/api/v1/processing", { method: "POST", headers: authHeaders(), body: JSON.stringify({ batch, actorRole: role }) });
-    await responsePayload(res, "Processing batch failed"); await loadErpState(); showToast("Processing batch recorded & stockpile updated");
+    await responsePayload(res, t.shell.feedback.processingBatchFailed); await loadErpState(); showToast(t.shell.feedback.processingBatchRecorded);
   }
 
   async function handleCreateTransfer(transfer: Omit<InventoryTransfer, "id" | "transferCode" | "createdAt" | "recordedBy">) {
     const res = await fetch("/api/v1/inventory/transfer", { method: "POST", headers: authHeaders(), body: JSON.stringify({ transfer, actorRole: role, actorName: operatorLabel || "Operator" }) });
-    await responsePayload(res, "Inventory transfer failed"); await loadErpState(); showToast("Inventory transfer / shrinkage recorded");
+    await responsePayload(res, t.shell.feedback.inventoryTransferFailed); await loadErpState(); showToast(t.shell.feedback.inventoryTransferRecorded);
   }
 
   async function handleCreateFinancialEntry(entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt">) {
     const res = await fetch("/api/v1/finance", { method: "POST", headers: authHeaders(), body: JSON.stringify({ entry, actorRole: role }) });
-    await responsePayload(res, "Financial entry could not be saved"); await loadErpState(); showToast("Settlement posted to financial ledger");
+    await responsePayload(res, t.shell.feedback.financialEntrySaveFailed); await loadErpState(); showToast(t.shell.feedback.settlementPosted);
   }
 
   async function handleUpdateRoyaltyStatus(royaltyId: string, status: "FILED" | "PAID") {
     const res = await fetch("/api/v1/finance", { method: "PATCH", headers: authHeaders(), body: JSON.stringify({ royaltyId, status, actorName: operatorLabel || "Operator", actorRole: role }) });
-    await responsePayload(res, "Royalty status could not be updated"); await loadErpState(); showToast(`MoMP Royalty marked ${status}`);
+    await responsePayload(res, t.shell.feedback.royaltyStatusUpdateFailed); await loadErpState(); showToast(formatTranslationTemplate(t.shell.feedback.royaltyMarked, { status }));
   }
 
   async function handleRecordInvoicePayment(invoiceId: string, paymentAfn: number) {
     const res = await fetch("/api/v1/contracts", { method: "PATCH", headers: authHeaders(), body: JSON.stringify({ invoiceId, paymentAfn, actorName: operatorLabel || "Operator", actorRole: role }) });
-    await responsePayload(res, "Invoice payment could not be saved"); await loadErpState(); showToast("Invoice balance settled");
+    await responsePayload(res, t.shell.feedback.invoicePaymentSaveFailed); await loadErpState(); showToast(t.shell.feedback.invoiceSettled);
   }
 
   async function handleCreateHseIncident(incident: Omit<HseIncident, "id" | "reportedAt">) {
     if (!effectiveOnline) {
       const offlineInc: HseIncident = { ...incident, id: `offline-hse-${Date.now()}`, clientSyncId: crypto.randomUUID(), reportedAt: new Date().toISOString(), syncState: "PENDING_SYNC" };
       await queueOfflineHse(offlineInc); setHseIncidents((prev) => [offlineInc, ...prev]); setPendingCount((c) => c + 1);
-      showToast("Saved HSE report to offline IndexedDB"); return;
+      showToast(t.shell.feedback.hseReportSavedOffline); return;
     }
     const res = await fetch("/api/v1/hse", { method: "POST", headers: authHeaders(), body: JSON.stringify({ incident, actorRole: role }) });
-    await responsePayload(res, "HSE report could not be saved"); await loadErpState(); showToast("HSE safety report logged");
+    await responsePayload(res, t.shell.feedback.hseReportSaveFailed); await loadErpState(); showToast(t.shell.feedback.hseReportLogged);
   }
 
   async function handleCheckInAttendance(rec: Omit<AttendanceRecord, "id" | "syncState">) {
     if (!effectiveOnline) {
       const offlineAtt: AttendanceRecord = { ...rec, id: `offline-att-${Date.now()}`, syncState: "PENDING_SYNC" };
       await queueOfflineAttendance(offlineAtt); setAttendanceRecords((prev) => [offlineAtt, ...prev]); setPendingCount((c) => c + 1);
-      showToast("Biometric check-in queued offline"); return;
+      showToast(t.shell.feedback.attendanceQueuedOffline); return;
     }
     const res = await fetch("/api/v1/attendance", { method: "POST", headers: authHeaders(), body: JSON.stringify({ attendance: rec, actorRole: role }) });
-    await responsePayload(res, "Attendance could not be saved"); await loadErpState(); showToast("Biometric attendance logged");
+    await responsePayload(res, t.shell.feedback.attendanceSaveFailed); await loadErpState(); showToast(t.shell.feedback.attendanceLogged);
   }
 
   async function handleIssuePpe(rec: Omit<PpeIssuance, "id" | "inspector">) {
     const res = await fetch("/api/v1/attendance", { method: "POST", headers: authHeaders(), body: JSON.stringify({ ppe: rec, actorRole: role, actorName: operatorLabel || "Operator" }) });
-    await responsePayload(res, "PPE issuance could not be saved"); await loadErpState(); showToast("PPE kit issuance recorded");
+    await responsePayload(res, t.shell.feedback.ppeIssuanceSaveFailed); await loadErpState(); showToast(t.shell.feedback.ppeIssuanceRecorded);
   }
 
   function handleExportWorkbook() {
     exportErpWorkbookXlsx({ tickets, extractionLogs, warehouseStock, financialLedger, mompRoyalties, payrollRecords, hseIncidents });
-    showToast("Exported multi-sheet Excel (.xlsx) audit workbook");
+    showToast(t.shell.feedback.workbookExported);
   }
 
   async function runOperation(action: string, body: Record<string, unknown>) {
     const res = await fetch("/api/v1/operations", { method: "POST", headers: authHeaders(), body: JSON.stringify({ action, ...body }) });
-    const data = await responsePayload(res, "Save failed");
-    showToast(typeof data.message === "string" ? data.message : "Saved");
+    const data = await responsePayload(res, t.shell.feedback.saveFailed);
+    showToast(typeof data.message === "string" ? data.message : t.shell.feedback.saved);
     await loadErpState();
   }
 
   const loadSettings = useCallback(async () => {
     const res = await fetch("/api/v1/settings", { headers: authHeaders(), cache: "no-store" });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to load settings");
+    if (!res.ok) throw new Error(data.error || t.shell.feedback.settingsLoadFailed);
     return data;
-  }, [authHeaders]);
+  }, [authHeaders, t.shell.feedback.settingsLoadFailed]);
 
   const saveSettings = useCallback(async (body: Record<string, unknown>) => {
     const res = await fetch("/api/v1/settings", { method: "POST", headers: authHeaders(), body: JSON.stringify(body) });
     const data = await res.json();
-    return res.ok ? null : data.error || "Save failed";
-  }, [authHeaders]);
+    return res.ok ? null : data.error || t.shell.feedback.settingsSaveFailed;
+  }, [authHeaders, t.shell.feedback.settingsSaveFailed]);
 
   const perms = role ? ROLE_PERMISSIONS[role] : null;
 

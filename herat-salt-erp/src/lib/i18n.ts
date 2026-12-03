@@ -79,6 +79,44 @@ export interface TranslationDict {
     reconnectedToCentralServer: string;
     switchedTheme: string;
     signedInAs: string;
+    feedback: {
+      offlineSyncFailed: string;
+      reconciledOfflineRecords: string;
+      ticketSavedOffline: string;
+      ticketNotIssued: string;
+      ticketIssued: string;
+      voidActionRejected: string;
+      ticketVoidApproved: string;
+      voidRequested: string;
+      extractionSavedOffline: string;
+      extractionSaveFailed: string;
+      extractionRecorded: string;
+      fleetUpdateFailed: string;
+      fleetUpdated: string;
+      processingBatchFailed: string;
+      processingBatchRecorded: string;
+      inventoryTransferFailed: string;
+      inventoryTransferRecorded: string;
+      financialEntrySaveFailed: string;
+      settlementPosted: string;
+      royaltyStatusUpdateFailed: string;
+      royaltyMarked: string;
+      invoicePaymentSaveFailed: string;
+      invoiceSettled: string;
+      hseReportSavedOffline: string;
+      hseReportSaveFailed: string;
+      hseReportLogged: string;
+      attendanceQueuedOffline: string;
+      attendanceSaveFailed: string;
+      attendanceLogged: string;
+      ppeIssuanceSaveFailed: string;
+      ppeIssuanceRecorded: string;
+      workbookExported: string;
+      saveFailed: string;
+      saved: string;
+      settingsLoadFailed: string;
+      settingsSaveFailed: string;
+    };
   };
   roles: Record<UserRole, string>;
   kpi: {
@@ -262,6 +300,44 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       reconnectedToCentralServer: "Reconnected to Central Server",
       switchedTheme: "Switched to {theme} mode",
       signedInAs: "Signed in as {name}",
+      feedback: {
+        offlineSyncFailed: "Offline sync failed",
+        reconciledOfflineRecords: "Reconciled {count} offline record(s) from IndexedDB",
+        ticketSavedOffline: "Saved ticket to IndexedDB offline queue",
+        ticketNotIssued: "Ticket was not issued",
+        ticketIssued: "Weighbridge ticket issued & QR sealed",
+        voidActionRejected: "Void action rejected",
+        ticketVoidApproved: "Ticket void approved",
+        voidRequested: "Void requested",
+        extractionSavedOffline: "Saved extraction log to offline IndexedDB",
+        extractionSaveFailed: "Extraction log could not be saved",
+        extractionRecorded: "Shift extraction log recorded",
+        fleetUpdateFailed: "Fleet update failed",
+        fleetUpdated: "Fleet updated: {action}",
+        processingBatchFailed: "Processing batch failed",
+        processingBatchRecorded: "Processing batch recorded & stockpile updated",
+        inventoryTransferFailed: "Inventory transfer failed",
+        inventoryTransferRecorded: "Inventory transfer / shrinkage recorded",
+        financialEntrySaveFailed: "Financial entry could not be saved",
+        settlementPosted: "Settlement posted to financial ledger",
+        royaltyStatusUpdateFailed: "Royalty status could not be updated",
+        royaltyMarked: "MoMP Royalty marked {status}",
+        invoicePaymentSaveFailed: "Invoice payment could not be saved",
+        invoiceSettled: "Invoice balance settled",
+        hseReportSavedOffline: "Saved HSE report to offline IndexedDB",
+        hseReportSaveFailed: "HSE report could not be saved",
+        hseReportLogged: "HSE safety report logged",
+        attendanceQueuedOffline: "Biometric check-in queued offline",
+        attendanceSaveFailed: "Attendance could not be saved",
+        attendanceLogged: "Biometric attendance logged",
+        ppeIssuanceSaveFailed: "PPE issuance could not be saved",
+        ppeIssuanceRecorded: "PPE kit issuance recorded",
+        workbookExported: "Exported multi-sheet Excel (.xlsx) audit workbook",
+        saveFailed: "Save failed",
+        saved: "Saved",
+        settingsLoadFailed: "Failed to load settings",
+        settingsSaveFailed: "Save failed",
+      },
     },
     roles: {
       MINE_OWNER: "Mine Owner / MD",
@@ -471,6 +547,44 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       reconnectedToCentralServer: "Reconnected to Central Server",
       switchedTheme: "Switched to {theme} mode",
       signedInAs: "Signed in as {name}",
+      feedback: {
+        offlineSyncFailed: "Offline sync failed",
+        reconciledOfflineRecords: "Reconciled {count} offline record(s) from IndexedDB",
+        ticketSavedOffline: "Saved ticket to IndexedDB offline queue",
+        ticketNotIssued: "Ticket was not issued",
+        ticketIssued: "Weighbridge ticket issued & QR sealed",
+        voidActionRejected: "Void action rejected",
+        ticketVoidApproved: "Ticket void approved",
+        voidRequested: "Void requested",
+        extractionSavedOffline: "Saved extraction log to offline IndexedDB",
+        extractionSaveFailed: "Extraction log could not be saved",
+        extractionRecorded: "Shift extraction log recorded",
+        fleetUpdateFailed: "Fleet update failed",
+        fleetUpdated: "Fleet updated: {action}",
+        processingBatchFailed: "Processing batch failed",
+        processingBatchRecorded: "Processing batch recorded & stockpile updated",
+        inventoryTransferFailed: "Inventory transfer failed",
+        inventoryTransferRecorded: "Inventory transfer / shrinkage recorded",
+        financialEntrySaveFailed: "Financial entry could not be saved",
+        settlementPosted: "Settlement posted to financial ledger",
+        royaltyStatusUpdateFailed: "Royalty status could not be updated",
+        royaltyMarked: "MoMP Royalty marked {status}",
+        invoicePaymentSaveFailed: "Invoice payment could not be saved",
+        invoiceSettled: "Invoice balance settled",
+        hseReportSavedOffline: "Saved HSE report to offline IndexedDB",
+        hseReportSaveFailed: "HSE report could not be saved",
+        hseReportLogged: "HSE safety report logged",
+        attendanceQueuedOffline: "Biometric check-in queued offline",
+        attendanceSaveFailed: "Attendance could not be saved",
+        attendanceLogged: "Biometric attendance logged",
+        ppeIssuanceSaveFailed: "PPE issuance could not be saved",
+        ppeIssuanceRecorded: "PPE kit issuance recorded",
+        workbookExported: "Exported multi-sheet Excel (.xlsx) audit workbook",
+        saveFailed: "Save failed",
+        saved: "Saved",
+        settingsLoadFailed: "Failed to load settings",
+        settingsSaveFailed: "Save failed",
+      },
     },
     roles: {
       MINE_OWNER: "مالک معدن / رئیس",
@@ -680,6 +794,44 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       reconnectedToCentralServer: "Reconnected to Central Server",
       switchedTheme: "Switched to {theme} mode",
       signedInAs: "Signed in as {name}",
+      feedback: {
+        offlineSyncFailed: "Offline sync failed",
+        reconciledOfflineRecords: "Reconciled {count} offline record(s) from IndexedDB",
+        ticketSavedOffline: "Saved ticket to IndexedDB offline queue",
+        ticketNotIssued: "Ticket was not issued",
+        ticketIssued: "Weighbridge ticket issued & QR sealed",
+        voidActionRejected: "Void action rejected",
+        ticketVoidApproved: "Ticket void approved",
+        voidRequested: "Void requested",
+        extractionSavedOffline: "Saved extraction log to offline IndexedDB",
+        extractionSaveFailed: "Extraction log could not be saved",
+        extractionRecorded: "Shift extraction log recorded",
+        fleetUpdateFailed: "Fleet update failed",
+        fleetUpdated: "Fleet updated: {action}",
+        processingBatchFailed: "Processing batch failed",
+        processingBatchRecorded: "Processing batch recorded & stockpile updated",
+        inventoryTransferFailed: "Inventory transfer failed",
+        inventoryTransferRecorded: "Inventory transfer / shrinkage recorded",
+        financialEntrySaveFailed: "Financial entry could not be saved",
+        settlementPosted: "Settlement posted to financial ledger",
+        royaltyStatusUpdateFailed: "Royalty status could not be updated",
+        royaltyMarked: "MoMP Royalty marked {status}",
+        invoicePaymentSaveFailed: "Invoice payment could not be saved",
+        invoiceSettled: "Invoice balance settled",
+        hseReportSavedOffline: "Saved HSE report to offline IndexedDB",
+        hseReportSaveFailed: "HSE report could not be saved",
+        hseReportLogged: "HSE safety report logged",
+        attendanceQueuedOffline: "Biometric check-in queued offline",
+        attendanceSaveFailed: "Attendance could not be saved",
+        attendanceLogged: "Biometric attendance logged",
+        ppeIssuanceSaveFailed: "PPE issuance could not be saved",
+        ppeIssuanceRecorded: "PPE kit issuance recorded",
+        workbookExported: "Exported multi-sheet Excel (.xlsx) audit workbook",
+        saveFailed: "Save failed",
+        saved: "Saved",
+        settingsLoadFailed: "Failed to load settings",
+        settingsSaveFailed: "Save failed",
+      },
     },
     roles: {
       MINE_OWNER: "د کان مالک / رئیس",
