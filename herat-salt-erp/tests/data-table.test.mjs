@@ -1,0 +1,161 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadSources } from "./helpers/source-loader.mjs";
+import { tableFixture } from "./helpers/table-fixture.mjs";
+
+const source = loadSources();
+const { selectTableRows, paginateTableRows, tableExportData, tableCsv, tableNumber, normalizeTableText, activeTableFilters } = source.load("lib/data-table.ts");
+const columns = [
+  { id: "name", label: "Name", kind: "text", action: false },
+  { id: "amount", label: "Amount", kind: "number", action: false },
+  { id: "date", label: "Date", kind: "date", action: false },
+  { id: "status", label: "Status", kind: "text", action: false },
+  { id: "actions", label: "Actions", kind: "text", action: true },
+];
+const cell = (value) => ({ value, text: value === null ? "" : String(value), exportValue: value });
+const row = (id, amount, date = "2026-11-30T12:00:00Z", status = "UNPAID") => ({ id, cells: [cell(id), cell(amount), cell(date), cell(status), cell("Pay supplier")] });
+const view = (overrides = {}) => ({ search: "", filters: {}, sort: null, ...overrides });
+
+test("numeric sorting orders numbers instead of formatted text and keeps missing values last", () => {
+  const rows = [row("a", 100), row("b", 2), row("c", 10), row("d", -5), row("e", 0), row("f", null)];
+  assert.equal(selectTableRows(rows, columns, view({ sort: { columnId: "amount", direction: "asc" } })).map((item) => item.id).join(), "d,e,b,c,a,f");
+  assert.equal(selectTableRows(rows, columns, view({ sort: { columnId: "amount", direction: "desc" } })).map((item) => item.id).join(), "a,c,b,e,d,f");
+});
+
+test("sorting remains stable and never mutates the incoming business records", () => {
+  const rows = [row("QA-10", 10), row("QA-2", 10), row("QA-1", 10)];
+  const original = JSON.stringify(rows);
+  assert.equal(selectTableRows(rows, columns, view({ sort: { columnId: "amount", direction: "asc" } })).map((item) => item.id).join(), "QA-10,QA-2,QA-1");
+  assert.equal(selectTableRows(rows, columns, view({ sort: { columnId: "name", direction: "asc" } })).map((item) => item.id).join(), "QA-1,QA-2,QA-10");
+  assert.equal(JSON.stringify(rows), original);
+});
+
+test("search handles accents, Dari letter variants, and Persian/Arabic digits", () => {
+  const rows = [row("Café Buyer 10", 100), row("مشتري ۱۲", 200)];
+  assert.equal(selectTableRows(rows, columns, view({ search: "cafe 10" })).length, 1);
+  assert.equal(selectTableRows(rows, columns, view({ search: "مشتری 12" })).length, 1);
+  assert.equal(normalizeTableText("كی ١٢"), "کی 12");
+});
+
+test("search includes explicitly searchable receipts but excludes action button text", () => {
+  const rows = [{ ...row("Buyer", 100), searchText: "RECEIPT-001" }];
+  assert.equal(selectTableRows(rows, columns, view({ search: "receipt-001" })).length, 1);
+  assert.equal(selectTableRows(rows, columns, view({ search: "Pay supplier" })).length, 0);
+});
+
+test("column filters combine with global search and preserve zero-valued bounds", () => {
+  const rows = [row("Buyer A", 0), row("Buyer B", 10), row("Buyer C", 0, undefined, "PAID")];
+  const filtered = selectTableRows(rows, columns, view({ search: "buyer", filters: { amount: { min: "0", max: "0" }, status: { text: "UNPAID", exact: true } } }));
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].id, "Buyer A");
+  assert.equal(activeTableFilters({ amount: { max: "0" }, status: { text: "" } }), 1);
+});
+
+test("date filters include the entire final day and exclude invalid dates", () => {
+  const rows = [row("before", 1, "2026-11-28T23:59:00Z"), row("inside", 1, "2026-11-29T00:00:00Z"), row("last", 1, "2026-11-30T23:59:59Z"), row("after", 1, "2026-12-01T00:00:00Z"), row("invalid", 1, "unknown")];
+  const filtered = selectTableRows(rows, columns, view({ filters: { date: { from: "2026-11-29", to: "2026-11-30" } } }));
+  assert.equal(filtered.map((item) => item.id).join(), "inside,last");
+});
+
+test("pagination exposes records beyond old cutoffs and clamps pages after filtering", () => {
+  const rows = Array.from({ length: 115 }, (_, index) => row(String(index + 1), index));
+  const last = paginateTableRows(rows, 4, 25);
+  assert.equal(last.rows.length, 15);
+  assert.equal(last.rows.at(-1).id, "115");
+  assert.equal(paginateTableRows(rows.slice(0, 2), 4, 25).page, 0);
+  assert.equal(paginateTableRows([], 8, 25).start, 0);
+  assert.equal(paginateTableRows([], 8, 25).pageCount, 1);
+});
+
+test("numeric values retain signs, fractions, currency grouping, and non-Latin digits", () => {
+  assert.equal(tableNumber("-1,250.75 ؋"), -1250.75);
+  assert.equal(tableNumber("۲۳٫۵ MT"), 23.5);
+  assert.equal(tableNumber("1,000 Bags"), 1000);
+  assert.equal(tableNumber("RBAC Restricted"), null);
+  assert.equal(tableNumber(Infinity), null);
+});
+
+test("export includes every matching row, skips hidden/action columns, and preserves numeric types", () => {
+  const rows = Array.from({ length: 115 }, (_, index) => row(String(index), index));
+  const data = tableExportData(rows, columns, new Set(["date", "status"]));
+  assert.equal(data.length, 116);
+  assert.equal(data[0].join(), "Name,Amount");
+  assert.equal(typeof data[1][1], "number");
+  assert.equal(data.at(-1)[1], 114);
+});
+
+test("CSV protects spreadsheet formulas, quotes multiline text, and preserves actual negative numbers", () => {
+  const csv = tableCsv([["=SUM(A1:A2)", " \t@cmd", -5, 'Buyer "A"\nHerat', "مشتری"]]);
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.ok(csv.includes('"\'=SUM(A1:A2)"'));
+  assert.ok(csv.includes('"\' \t@cmd"'));
+  assert.ok(csv.includes('"-5"'));
+  assert.ok(csv.includes('"Buyer ""A""\nHerat"'));
+  assert.ok(csv.includes("مشتری"));
+});
+
+const { DataTable, DataTableLocale } = source.load("components/DataTable.tsx");
+function sampleTable(count = 115) {
+  return React.createElement(DataTable, { tableId: "test-table", name: "Test table", numericColumns: [1], actionColumns: [2] },
+    React.createElement("thead", null, React.createElement("tr", null, ...["Buyer", "Amount", "Actions"].map((label) => React.createElement("th", { key: label }, label)))),
+    React.createElement("tbody", null, ...Array.from({ length: count }, (_, index) => React.createElement("tr", { key: `buyer-${index}` }, React.createElement("td", null, `Buyer ${index}`), React.createElement("td", { "data-value": index }, `${index} AFN`), React.createElement("td", null, React.createElement("button", { type: "button" }, "View waybill"))))));
+}
+
+test("native table composition preserves row actions and renders accessible bounded pages", () => {
+  const html = renderToStaticMarkup(sampleTable());
+  assert.ok(html.includes('<caption class="sr-only">Test table</caption>'));
+  assert.ok(html.includes('aria-sort="none"'));
+  assert.ok(html.includes("1-25 of 115 rows"));
+  assert.equal((html.match(/>View waybill<\/button>/g) || []).length, 25);
+  assert.equal((html.match(/aria-label="Select row:/g) || []).length, 25);
+  assert.ok(!html.includes("Buyer 114</td>"));
+});
+
+test("empty tables keep native headers and show an explicit accessible empty state", () => {
+  const html = renderToStaticMarkup(sampleTable(0));
+  assert.ok(html.includes("No records yet."));
+  assert.ok(html.includes('colSpan="4"'));
+});
+
+test("table controls use the selected Dari and Pashto locale", () => {
+  for (const lang of ["fa", "ps"]) {
+    const html = renderToStaticMarkup(React.createElement(DataTableLocale.Provider, { value: lang }, sampleTable()));
+    assert.ok(html.includes(lang === "fa" ? "فیلترها" : "چاڼونه"));
+    assert.match(html, /class="[^"]*\bdt-rtl-icon\b/);
+  }
+});
+
+test("all ERP web tables render through the shared system without losing their business cells", () => {
+  const state = tableFixture();
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
+  const common = { t: TRANSLATIONS.en, t2: PHASE2_TRANSLATIONS.en, lang: "en", role: "MINE_OWNER", currency: "AFN", usdToAfn: 71.5, zones: state.zones };
+  const parity = { ...state, canFinance: true, canProcess: true, canInventory: true, canExport: true, onRun: async () => {} };
+  const { ParityPage, LaborDesk, PARITY_TABS } = source.load("components/ParityModules.tsx");
+  const components = PARITY_TABS.map((tab) => React.createElement(ParityPage, { ...parity, tab }));
+  components.push(React.createElement(LaborDesk, { records: state.payrollRecords, zones: state.zones, canPayroll: true, canFinance: true, onRun: async () => {} }));
+  components.push(React.createElement(source.load("components/WeighbridgeModule.tsx").WeighbridgeModule, { ...common, tickets: state.weighbridgeTickets, customers: state.customers }));
+  components.push(React.createElement(source.load("components/ExtractionModule.tsx").ExtractionModule, { ...common, fleetAssets: state.fleetAssets, extractionLogs: state.extractionLogs }));
+  components.push(React.createElement(source.load("components/ProcessingInventoryModule.tsx").ProcessingInventoryModule, { ...common, ...state, tickets: state.weighbridgeTickets }));
+  components.push(React.createElement(source.load("components/FinanceSalesModule.tsx").FinanceSalesModule, { ...common, ...state }));
+  components.push(React.createElement(source.load("components/HrHseModule.tsx").HrHseModule, { ...common, ...state }));
+  components.push(React.createElement(source.load("components/ReportsModule.tsx").ReportsModule, { role: "MINE_OWNER", tickets: state.weighbridgeTickets, customers: state.customers, mineExpenses: state.mineExpenses }));
+  const html = components.map((component) => renderToStaticMarkup(component)).join("");
+  assert.equal((html.match(/data-table="/g) || []).length, 22);
+  assert.ok(html.includes("QA-KNT-0001"));
+  assert.ok(html.includes("QA-AP-0001"));
+  assert.ok(html.includes("Record spend"));
+  assert.ok(html.includes("Restock"));
+});
+
+test("clerk table columns and exports cannot expose the owner-only weighbridge value", () => {
+  const state = tableFixture(1);
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { WeighbridgeModule } = source.load("components/WeighbridgeModule.tsx");
+  const html = renderToStaticMarkup(React.createElement(WeighbridgeModule, { t: TRANSLATIONS.en, role: "WEIGHBRIDGE_CLERK", tickets: state.weighbridgeTickets, customers: state.customers, currency: "AFN", usdToAfn: 71.5 }));
+  assert.ok(!html.includes("Value: Sort ascending"));
+  assert.ok(!html.includes('data-value="230"'));
+  assert.ok(html.includes(TRANSLATIONS.en.weighbridge.viewWaybill));
+});

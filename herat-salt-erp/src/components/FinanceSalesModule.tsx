@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import { Download, Landmark, Lock, Plus, Wallet } from "lucide-react";
 import { CurrencyCode, CustomerAccount, FinancialEntry, InvoiceRecord, MompRoyaltyAssessment, TonnageContract, UserRole } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
@@ -114,7 +115,7 @@ export function FinanceSalesModule({
       <div className="surface overflow-hidden">
         <div className="table-header-icon"><Wallet className="h-3.5 w-3.5" /><span>{t2.finance.ledgerTitle}</span></div>
         <div className="table-wrap">
-          <table className="table-base">
+          <DataTable tableId="financial-ledger" name={t2.finance.ledgerTitle} numericColumns={[4]} className="w-full text-start text-xs">
             <thead>
               <tr><th>{t2.finance.entryType}</th><th>{t2.finance.counterparty}</th><th>{t2.finance.method}</th><th>{t2.finance.reference}</th><th className="text-end">{t2.finance.amount}</th></tr>
             </thead>
@@ -129,7 +130,7 @@ export function FinanceSalesModule({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 
@@ -137,7 +138,7 @@ export function FinanceSalesModule({
       <div className="surface overflow-hidden">
         <div className="table-header-icon"><Landmark className="h-3.5 w-3.5 text-amber-400" /><span>{t2.finance.mompTitle}</span></div>
         <div className="table-wrap">
-          <table className="table-base">
+          <DataTable tableId="royalty-assessments" name={t2.finance.mompTitle} numericColumns={[1, 2, 4]} actionColumns={[5]} className="w-full text-start text-xs">
             <thead>
               <tr><th>{t2.finance.period}</th><th className="text-end">{t2.finance.extractedMt}</th><th className="text-end">{t2.finance.exportedMt}</th><th>{t2.finance.borderRef}</th><th className="text-end">{t2.finance.royaltyDue}</th><th className="text-end">{t.weighbridge.actions}</th></tr>
             </thead>
@@ -153,7 +154,7 @@ export function FinanceSalesModule({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 

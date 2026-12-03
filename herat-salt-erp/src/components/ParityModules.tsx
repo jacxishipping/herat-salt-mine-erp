@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import {
   ConsumableItem,
   CustomerAccount,
@@ -102,7 +103,7 @@ export function LaborDesk({
       ) : <p className="text-xs" style={{ color: "var(--text-secondary)" }}>Payroll access is required to register a worker.</p>}
       {canFinance && <button className="btn" disabled={busy || unpaid.length === 0} onClick={async () => { setBusy(true); try { await onRun("pay-all", {}); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Pay all unpaid salaries ({unpaid.length})</button>}
       <div className="table-wrap">
-        <table className="table-base">
+        <DataTable tableId="labor-payments" name="Labor and salary payments" numericColumns={[1, 2]} actionColumns={[4]} className="w-full text-xs">
           <thead><tr><th>Worker</th><th>Days</th><th>Net AFN</th><th>Status</th><th></th></tr></thead>
           <tbody>{records.slice(0, 40).map((row) => (
             <tr key={row.employeeCode}>
@@ -113,7 +114,7 @@ export function LaborDesk({
               <td className="px-4 py-3 text-end">{canFinance && row.salaryStatus !== "PAID" ? <span className="inline-flex gap-1.5"><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("advance", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Advance 2,000</button><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("pay-salary", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Pay</button></span> : null}</td>
             </tr>
           ))}</tbody>
-        </table>
+        </DataTable>
         {records.length === 0 ? <Empty /> : null}
       </div>
     </section>
@@ -420,10 +421,10 @@ function Rows({ headers, rows }: { headers: string[]; rows: (string | React.Reac
   return (
     <div className="surface overflow-hidden">
       <div className="table-wrap">
-        <table className="table-base">
+        <DataTable tableId={headers.join("-").toLowerCase().replace(/[^a-z0-9]+/g, "-")} name={headers.join(", ")} className="w-full text-xs">
           <thead><tr>{headers.map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((row, i) => <tr key={`r-${i}`}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
-        </table>
+        </DataTable>
         {rows.length === 0 ? <p className="px-4 py-4 text-xs" style={{ color: "var(--text-secondary)" }}>No records yet.</p> : null}
       </div>
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { DataTableLocale } from "@/components/DataTable";
 import {
   BarChart3,
   BookOpen,
@@ -464,6 +465,7 @@ export function ErpShell() {
   const activeLabel = navLabel[activeTab];
 
   return (
+    <DataTableLocale.Provider value={lang}>
     <div className="erp-shell">
       {/* Sidebar */}
       <aside className={`erp-sidebar no-print ${isNavOpen ? "mobile-open" : ""}`}>
@@ -653,6 +655,7 @@ export function ErpShell() {
         </div>
       )}
     </div>
+    </DataTableLocale.Provider>
   );
 }
 

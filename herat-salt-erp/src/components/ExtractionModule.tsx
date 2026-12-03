@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import { Fuel, Mountain, Plus } from "lucide-react";
 import {
   ExtractionLog,
@@ -273,7 +274,7 @@ export function ExtractionModule({
       {/* Extraction Table */}
       <div className="surface overflow-hidden">
         <div className="table-wrap">
-          <table className="table-base">
+          <DataTable tableId="extraction-logs" name={t.nav.extraction} numericColumns={[5, 6]} className="w-full text-start text-xs">
             <thead>
               <tr>
                 <th>{t.extraction.zone}</th>
@@ -324,7 +325,7 @@ export function ExtractionModule({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
       {/* Fleet Preventive Maintenance & Breakdown Downtime */}
@@ -335,7 +336,7 @@ export function ExtractionModule({
             <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>500-hr Service Intervals</span>
           </div>
           <div className="table-wrap">
-            <table className="table-base">
+            <DataTable tableId="fleet-maintenance" name="Fleet maintenance" numericColumns={[1, 2, 3]} actionColumns={[5]} className="w-full text-start text-xs">
               <thead>
                 <tr>
                   <th>Asset</th>
@@ -406,7 +407,7 @@ export function ExtractionModule({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         </div>
       )}

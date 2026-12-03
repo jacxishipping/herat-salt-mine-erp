@@ -2,7 +2,8 @@
 
 import React, { useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { AlertTriangle, Printer, QrCode, Scale, Search, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, Printer, QrCode, Scale, ShieldAlert, X } from "lucide-react";
+import { DataTable } from "@/components/DataTable";
 import { CurrencyCode, CustomerAccount, DestinationType, LangCode, MineZone, SaltGrade, TicketDirection, TicketStatus, UserRole, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { formatCurrency, formatNumber } from "@/lib/currency";
@@ -26,7 +27,6 @@ export function WeighbridgeModule({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [scaleStatus, setScaleStatus] = useState<string | null>(null);
 
-  const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | TicketStatus>("ALL");
 
   const [direction, setDirection] = useState<TicketDirection>("OUTBOUND_DISPATCH");
@@ -70,13 +70,8 @@ export function WeighbridgeModule({
   }), [counterpartyName, saltGrade, destinationType, netKg, targetMarginPct, usdToAfn]);
 
   const filteredTickets = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return tickets.filter((tk) => {
-      if (statusFilter !== "ALL" && tk.status !== statusFilter) return false;
-      if (!q) return true;
-      return tk.ticketNumber.toLowerCase().includes(q) || tk.truckPlate.toLowerCase().includes(q) || tk.counterpartyName.toLowerCase().includes(q) || tk.driverName.toLowerCase().includes(q);
-    });
-  }, [tickets, searchQuery, statusFilter]);
+    return tickets.filter((ticket) => statusFilter === "ALL" || ticket.status === statusFilter);
+  }, [tickets, statusFilter]);
 
   const knownPlates = uniqueValues(tickets.map((tk) => tk.truckPlate));
   const knownDrivers = uniqueValues(tickets.map((tk) => tk.driverName));
@@ -199,10 +194,6 @@ export function WeighbridgeModule({
       {/* Tickets Table */}
       <div className="surface overflow-hidden">
         <div className="p-3.5 flex flex-wrap items-center justify-between gap-3" style={{ borderBottom: "1px solid var(--border-hair)" }}>
-          <div className="relative w-full sm:w-64">
-            <Search className="h-3.5 w-3.5 absolute start-3 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
-            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search ticket, plate, buyer..." className="field w-full ps-8" />
-          </div>
           <div className="flex items-center gap-1">
             {(["ALL", "ACTIVE", "VOID_PENDING", "VOIDED"] as const).map((st) => (
               <button key={st} onClick={() => setStatusFilter(st)} className={`chip ${statusFilter === st ? "active" : ""}`}>{st === "ALL" ? "All" : st === "ACTIVE" ? t.common.active : st === "VOID_PENDING" ? t.common.voidPending : t.common.voided}</button>
@@ -210,7 +201,7 @@ export function WeighbridgeModule({
           </div>
         </div>
         <div className="table-wrap">
-          <table className="table-base">
+          <DataTable key={perms.canViewFinancials ? "finance" : "operations"} tableId="weighbridge-tickets" name={t.nav.weighbridge} numericColumns={perms.canViewFinancials ? [5, 6] : [5]} actionColumns={[perms.canViewFinancials ? 8 : 7]} className="w-full text-start text-xs">
             <thead>
               <tr>
                 <th className="px-4 py-3">{t.weighbridge.ticketNo}</th>
@@ -251,7 +242,7 @@ export function WeighbridgeModule({
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 

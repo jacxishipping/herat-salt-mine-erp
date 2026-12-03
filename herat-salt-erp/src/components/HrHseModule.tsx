@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import { HardHat, Plus, ShieldAlert, Users } from "lucide-react";
 import { AttendanceRecord, CurrencyCode, EmployeePayrollRecord, HseIncident, MineZone, PpeIssuance, UserRole } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
@@ -70,7 +71,7 @@ export function HrHseModule({
       <div className="surface overflow-hidden">
         <div className="table-header-icon"><Users className="h-3.5 w-3.5" /><span>{t2.hrHse.payrollTitle}</span></div>
         <div className="table-wrap">
-          <table className="table-base">
+          <DataTable tableId="payroll-summary" name={t2.hrHse.payrollTitle} numericColumns={[2, 3, 4, 5, 6]} className="w-full text-start text-xs">
             <thead>
               <tr><th>{t2.hrHse.employee}</th><th>{t2.hrHse.roleTitle}</th><th className="text-end">{t2.hrHse.daysWorked}</th><th className="text-end">{t2.hrHse.baseWage}</th><th className="text-end">{t2.hrHse.tonBonus}</th><th className="text-end">{t2.hrHse.deductions}</th><th className="text-end">{t2.hrHse.netPayable}</th></tr>
             </thead>
@@ -87,7 +88,7 @@ export function HrHseModule({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 

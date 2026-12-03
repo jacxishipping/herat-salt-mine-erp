@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DataTable } from "@/components/DataTable";
 import { CheckCircle2, Factory, Package, Plus, Warehouse as WarehouseIcon } from "lucide-react";
 import { InventoryTransfer, LangCode, ProcessingBatch, SaltGrade, UserRole, Warehouse, WarehouseStockItem, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
@@ -110,7 +111,7 @@ export function ProcessingInventoryModule({
       <div className="surface overflow-hidden">
         <div className="table-header-icon"><Factory className="h-3.5 w-3.5" /><span>Processing Plant Batches</span></div>
         <div className="table-wrap">
-          <table className="table-base">
+          <DataTable tableId="processing-batches" name="Processing plant batches" numericColumns={[3, 4, 5, 6]} className="w-full text-start text-xs">
             <thead>
               <tr><th>{t2.processing.batchCode}</th><th>{t.weighbridge.saltGrade}</th><th>{t2.processing.warehouse}</th><th className="text-end">{t2.processing.intakeMt}</th><th className="text-end">{t2.processing.outputMt}</th><th className="text-end">{t2.processing.shrinkageMt}</th><th>{t2.processing.iodinePpm}</th></tr>
             </thead>
@@ -130,7 +131,7 @@ export function ProcessingInventoryModule({
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 
@@ -180,10 +181,10 @@ function DispatchedSalt({ tickets, gradeLabel }: { tickets: WeighbridgeTicket[];
     <div className="surface overflow-hidden">
       <div className="table-header-icon justify-between"><span>Dispatched salt</span><span className="mono">{formatNumber(totalKg / 1000, 2)} MT</span></div>
       <div className="table-wrap">
-        <table className="table-base">
+        <DataTable tableId="dispatched-salt" name="Dispatched salt" numericColumns={[2, 3, 4]} className="w-full text-start text-xs">
           <thead><tr><th>Buyer</th><th>Grade</th><th>Loads</th><th>Net MT</th><th>Value</th></tr></thead>
           <tbody>{list.map((row) => <tr key={`${row.buyer}-${row.grade}`}><td className="px-4 py-2">{row.buyer}</td><td className="px-4 py-2">{row.grade}</td><td className="px-4 py-2 mono">{row.loads}</td><td className="px-4 py-2 mono">{formatNumber(row.netKg / 1000, 2)}</td><td className="px-4 py-2 mono">{formatNumber(row.valueAfn, 0)} ؋</td></tr>)}</tbody>
-        </table>
+        </DataTable>
       </div>
     </div>
   );
