@@ -668,7 +668,7 @@ export function ErpShell() {
             <SettingsModule role={role} lang={lang} onLanguageChange={setLang} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} />
           )}
           {role && activeTab === "reports" && (
-            <ReportsModule role={role} tickets={tickets} customers={customers} mineExpenses={mineExpenses} />
+            <ReportsModule t={t} t2={t2} role={role} tickets={tickets} customers={customers} mineExpenses={mineExpenses} />
           )}
           {role && perms && isParityTab(activeTab) && (
             <ParityPage tab={activeTab} canFinance={perms.canManageFinance} canProcess={perms.canManageProcessing} canInventory={perms.canManageInventory} canExport={perms.canCreateWeighbridge || perms.canManageFinance} customers={customers} contracts={contracts} invoices={invoices} tickets={tickets} zones={zones} glAccounts={glAccounts} journals={journals} supplierBills={supplierBills} qcLabTests={qcLabTests} exportShipments={exportShipments} consumables={consumables} governmentObligations={governmentObligations} mineExpenses={mineExpenses} onRun={runOperation} />

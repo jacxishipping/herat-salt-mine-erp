@@ -153,7 +153,7 @@ test("all ERP web tables render through the shared system without losing their b
   components.push(React.createElement(source.load("components/ProcessingInventoryModule.tsx").ProcessingInventoryModule, { ...common, ...state, tickets: state.weighbridgeTickets }));
   components.push(React.createElement(source.load("components/FinanceSalesModule.tsx").FinanceSalesModule, { ...common, ...state }));
   components.push(React.createElement(source.load("components/HrHseModule.tsx").HrHseModule, { ...common, ...state }));
-  components.push(React.createElement(source.load("components/ReportsModule.tsx").ReportsModule, { role: "MINE_OWNER", tickets: state.weighbridgeTickets, customers: state.customers, mineExpenses: state.mineExpenses }));
+  components.push(React.createElement(source.load("components/ReportsModule.tsx").ReportsModule, { ...common, tickets: state.weighbridgeTickets, customers: state.customers, mineExpenses: state.mineExpenses }));
   const html = components.map((component) => renderToStaticMarkup(component)).join("");
   assert.equal((html.match(/data-table="/g) || []).length, 22);
   assert.ok(html.includes("QA-KNT-0001"));
@@ -221,4 +221,45 @@ test("inventory transfer controls expose localized accessible names", () => {
   for (const label of ["Transfer type", "Source warehouse", "Destination warehouse", "Salt Grade / SKU", "Quantity (MT)"]) {
     assert.ok(html.includes(`aria-label="${label}"`), `missing accessible name: ${label}`);
   }
+});
+
+test("finance status and report category labels honor runtime translation overrides", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
+  const { FinanceSalesModule } = source.load("components/FinanceSalesModule.tsx");
+  const { ReportsModule } = source.load("components/ReportsModule.tsx");
+  const base = PHASE2_TRANSLATIONS.en;
+  const t2 = {
+    ...base,
+    finance: {
+      ...base.finance,
+      customerTypes: { ...base.finance.customerTypes, WHOLESALER: "Wholesale account" },
+      entryTypes: { ...base.finance.entryTypes, RECEIVABLE_PAYMENT: "Buyer settlement" },
+      statuses: { ...base.finance.statuses, PAID: "Settled", PARTIAL: "Part-paid" },
+      cashDeskFallback: "Cash office",
+    },
+    reports: {
+      ...base.reports,
+      expenseCategories: { ...base.reports.expenseCategories, EQUIPMENT_REPAIR: "Machine repair" },
+    },
+  };
+  const customer = { id: "c1", code: "BUY-1", companyName: "Buyer", customerType: "WHOLESALER", phone: "", creditLimitAfn: 1000, outstandingAfn: 100, preferredCurrency: "AFN" };
+  const financeHtml = renderToStaticMarkup(React.createElement(FinanceSalesModule, {
+    t: TRANSLATIONS.en, t2, role: "MINE_OWNER", currency: "AFN", usdToAfn: 70,
+    customers: [customer], contracts: [],
+    financialLedger: [{ id: "f1", entryType: "RECEIVABLE_PAYMENT", counterparty: "Buyer", currency: "AFN", amount: 100, lockedUsdToAfn: 70, amountAfnEquiv: 100, method: "HAWALA", recordedBy: "Owner", recordedAt: "2026-01-01" }],
+    mompRoyalties: [{ id: "r1", periodLabel: "2026-01", extractedMt: 1, exportedMt: 1, royaltyRateAfnPerMt: 350, totalRoyaltyAfn: 350, customsBorderRef: "REF-1", status: "PAID" }],
+    invoices: [{ id: "i1", invoiceNumber: "INV-1", ticketNumber: "TKT-1", customerName: "Buyer", quantityMt: 1, totalAfn: 100, paidAfn: 50, lockedUsdToAfn: 70, status: "PARTIAL", issuedAt: "2026-01-01" }],
+    onCreateEntry: async () => {}, onUpdateRoyaltyStatus: async () => {}, onExportCsv: () => {},
+  }));
+  const reportHtml = renderToStaticMarkup(React.createElement(ReportsModule, {
+    t: TRANSLATIONS.en, t2, role: "MINE_OWNER", tickets: [], customers: [customer],
+    mineExpenses: [{ expenseCode: "EXP-1", category: "EQUIPMENT_REPAIR", description: "Repair", payee: "Supplier", amountAfn: 50, paymentAccountCode: "1000", receiptRef: "", recordedAt: "2026-01-01T00:00:00Z" }],
+  }));
+
+  for (const label of ["Wholesale account", "Buyer settlement", "Settled", "Part-paid", "Cash office"]) {
+    assert.ok(financeHtml.includes(label), `missing finance override: ${label}`);
+  }
+  assert.ok(reportHtml.includes("Machine repair"));
+  assert.ok(!reportHtml.includes("EQUIPMENT_REPAIR"));
 });

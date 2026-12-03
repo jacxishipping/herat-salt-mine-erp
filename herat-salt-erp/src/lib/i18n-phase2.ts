@@ -1,4 +1,10 @@
 import { LangCode } from "@/types/erp";
+import type {
+  CustomerAccount,
+  FinancialEntry,
+  InvoiceRecord,
+  MompRoyaltyAssessment,
+} from "@/types/erp";
 
 export interface Phase2Dict {
   exportCsv: string;
@@ -64,6 +70,42 @@ export interface Phase2Dict {
     markFiled: string;
     markPaid: string;
     restricted: string;
+    currency: string;
+    bankReference: string;
+    hawalaCodePlaceholder: string;
+    bankReferencePlaceholder: string;
+    cashDeskFallback: string;
+    contractsTitle: string;
+    invoicesTitle: string;
+    settleBalance: string;
+    invoicePaidAmount: string;
+    customerTypes: Record<CustomerAccount["customerType"], string>;
+    entryTypes: Record<FinancialEntry["entryType"], string>;
+    statuses: Record<MompRoyaltyAssessment["status"] | InvoiceRecord["status"], string>;
+  };
+  reports: {
+    title: string;
+    restrictedDescription: string;
+    subtitle: string;
+    dispatchedSalt: string;
+    dispatchValue: string;
+    buyerBalances: string;
+    financialReports: string;
+    dispatchedByBuyer: string;
+    financialReportsByCategory: string;
+    reportLines: string;
+    buyer: string;
+    loads: string;
+    netMt: string;
+    value: string;
+    report: string;
+    lines: string;
+    amount: string;
+    date: string;
+    payee: string;
+    description: string;
+    unknownBuyer: string;
+    expenseCategories: Record<string, string>;
   };
   hrHse: {
     title: string;
@@ -156,6 +198,74 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       markPaid: "Mark Paid",
       restricted:
         "Access Restricted: Only Mine Owner and Finance Officer can manage financial ledgers and Hawala settlements.",
+      currency: "Currency",
+      bankReference: "Bank Reference #",
+      hawalaCodePlaceholder: "HW-2026-XXXX",
+      bankReferencePlaceholder: "AIB / Azizi Bank Ref",
+      cashDeskFallback: "Cash desk",
+      contractsTitle: "Long-Term Tonnage Contracts",
+      invoicesTitle: "Weighbridge-Linked Invoices & Partial Payments",
+      settleBalance: "Settle Balance",
+      invoicePaidAmount: "Paid: {paid} / {total}",
+      customerTypes: {
+        WHOLESALER: "Wholesale buyer",
+        FOOD_PROCESSOR: "Food processor",
+        GOV_TENDER: "Government tender",
+        EXPORT_BUYER: "Export buyer",
+      },
+      entryTypes: {
+        RECEIVABLE_PAYMENT: "Buyer Payment (AR)",
+        SUPPLIER_BILL: "Supplier Bill (AP)",
+        ROYALTY_PAYMENT: "MoMP Royalty Payment",
+        MINE_EXPENSE: "Mine Expense",
+        PAYROLL_SALARY: "Payroll Salary",
+      },
+      statuses: {
+        PENDING: "Pending",
+        FILED: "Filed",
+        PAID: "Paid",
+        ISSUED: "Issued",
+        PARTIAL: "Partially paid",
+      },
+    },
+    reports: {
+      title: "Stock & Reports",
+      restrictedDescription: "Mine Owner and Finance Officer can open the scale-book stock and the financial reports.",
+      subtitle: "Dispatched salt from the scale books, buyer balances, and the imported financial reports.",
+      dispatchedSalt: "Dispatched salt",
+      dispatchValue: "Dispatch value",
+      buyerBalances: "Buyer balances",
+      financialReports: "Financial reports",
+      dispatchedByBuyer: "Dispatched salt by buyer",
+      financialReportsByCategory: "Financial reports by category",
+      reportLines: "Report lines",
+      buyer: "Buyer",
+      loads: "Loads",
+      netMt: "Net MT",
+      value: "Value",
+      report: "Report",
+      lines: "Lines",
+      amount: "Amount",
+      date: "Date",
+      payee: "Payee",
+      description: "Description",
+      unknownBuyer: "Unknown buyer",
+      expenseCategories: {
+        EQUIPMENT_REPAIR: "Equipment repair",
+        CONTRACTOR_PAYMENT: "Contractor payments",
+        OFFICE_ADMIN: "Herat office",
+        ROAD_TRANSPORT: "Transport fares",
+        DIESEL_GENERATOR: "Diesel and generator",
+        CREW_FOOD_CAMP: "Crew food and camp",
+        MOBILE_AIRTIME: "Mobile cards",
+        MEDICAL: "Medical",
+        OVERTIME: "Overtime",
+        BANK_CHARGE: "Bank charges",
+        STAFF_WELFARE: "Staff welfare",
+        ROAD_TOLL_CUSTOMS: "Road toll and customs",
+        OFFICE_UTILITIES: "Office utilities",
+        OTHER_OPEX: "Other operating expenses",
+      },
     },
     hrHse: {
       title: "Workforce Payroll & Mine Safety (HSE)",
@@ -247,6 +357,74 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       markPaid: "تایید پرداخت",
       restricted:
         "دسترسی محدود: فقط مالک معدن و مدیر مالی مجاز به مدیریت دفتر مالی و حواله‌جات هستند.",
+      currency: "Currency",
+      bankReference: "Bank Reference #",
+      hawalaCodePlaceholder: "HW-2026-XXXX",
+      bankReferencePlaceholder: "AIB / Azizi Bank Ref",
+      cashDeskFallback: "Cash desk",
+      contractsTitle: "Long-Term Tonnage Contracts",
+      invoicesTitle: "Weighbridge-Linked Invoices & Partial Payments",
+      settleBalance: "Settle Balance",
+      invoicePaidAmount: "Paid: {paid} / {total}",
+      customerTypes: {
+        WHOLESALER: "Wholesale buyer",
+        FOOD_PROCESSOR: "Food processor",
+        GOV_TENDER: "Government tender",
+        EXPORT_BUYER: "Export buyer",
+      },
+      entryTypes: {
+        RECEIVABLE_PAYMENT: "Buyer Payment (AR)",
+        SUPPLIER_BILL: "Supplier Bill (AP)",
+        ROYALTY_PAYMENT: "MoMP Royalty Payment",
+        MINE_EXPENSE: "Mine Expense",
+        PAYROLL_SALARY: "Payroll Salary",
+      },
+      statuses: {
+        PENDING: "Pending",
+        FILED: "Filed",
+        PAID: "Paid",
+        ISSUED: "Issued",
+        PARTIAL: "Partially paid",
+      },
+    },
+    reports: {
+      title: "Stock & Reports",
+      restrictedDescription: "Mine Owner and Finance Officer can open the scale-book stock and the financial reports.",
+      subtitle: "Dispatched salt from the scale books, buyer balances, and the imported financial reports.",
+      dispatchedSalt: "Dispatched salt",
+      dispatchValue: "Dispatch value",
+      buyerBalances: "Buyer balances",
+      financialReports: "Financial reports",
+      dispatchedByBuyer: "Dispatched salt by buyer",
+      financialReportsByCategory: "Financial reports by category",
+      reportLines: "Report lines",
+      buyer: "Buyer",
+      loads: "Loads",
+      netMt: "Net MT",
+      value: "Value",
+      report: "Report",
+      lines: "Lines",
+      amount: "Amount",
+      date: "Date",
+      payee: "Payee",
+      description: "Description",
+      unknownBuyer: "Unknown buyer",
+      expenseCategories: {
+        EQUIPMENT_REPAIR: "Equipment repair",
+        CONTRACTOR_PAYMENT: "Contractor payments",
+        OFFICE_ADMIN: "Herat office",
+        ROAD_TRANSPORT: "Transport fares",
+        DIESEL_GENERATOR: "Diesel and generator",
+        CREW_FOOD_CAMP: "Crew food and camp",
+        MOBILE_AIRTIME: "Mobile cards",
+        MEDICAL: "Medical",
+        OVERTIME: "Overtime",
+        BANK_CHARGE: "Bank charges",
+        STAFF_WELFARE: "Staff welfare",
+        ROAD_TOLL_CUSTOMS: "Road toll and customs",
+        OFFICE_UTILITIES: "Office utilities",
+        OTHER_OPEX: "Other operating expenses",
+      },
     },
     hrHse: {
       title: "منابع بشری، معاشات و ایمنی معدن (HSE)",
@@ -338,6 +516,74 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       markPaid: "تادیه شوی",
       restricted:
         "محدود لاسرسی: یوازې د کان مالک او مالي مدیر مالي حسابونه او حوالې اداره کولای شي.",
+      currency: "Currency",
+      bankReference: "Bank Reference #",
+      hawalaCodePlaceholder: "HW-2026-XXXX",
+      bankReferencePlaceholder: "AIB / Azizi Bank Ref",
+      cashDeskFallback: "Cash desk",
+      contractsTitle: "Long-Term Tonnage Contracts",
+      invoicesTitle: "Weighbridge-Linked Invoices & Partial Payments",
+      settleBalance: "Settle Balance",
+      invoicePaidAmount: "Paid: {paid} / {total}",
+      customerTypes: {
+        WHOLESALER: "Wholesale buyer",
+        FOOD_PROCESSOR: "Food processor",
+        GOV_TENDER: "Government tender",
+        EXPORT_BUYER: "Export buyer",
+      },
+      entryTypes: {
+        RECEIVABLE_PAYMENT: "Buyer Payment (AR)",
+        SUPPLIER_BILL: "Supplier Bill (AP)",
+        ROYALTY_PAYMENT: "MoMP Royalty Payment",
+        MINE_EXPENSE: "Mine Expense",
+        PAYROLL_SALARY: "Payroll Salary",
+      },
+      statuses: {
+        PENDING: "Pending",
+        FILED: "Filed",
+        PAID: "Paid",
+        ISSUED: "Issued",
+        PARTIAL: "Partially paid",
+      },
+    },
+    reports: {
+      title: "Stock & Reports",
+      restrictedDescription: "Mine Owner and Finance Officer can open the scale-book stock and the financial reports.",
+      subtitle: "Dispatched salt from the scale books, buyer balances, and the imported financial reports.",
+      dispatchedSalt: "Dispatched salt",
+      dispatchValue: "Dispatch value",
+      buyerBalances: "Buyer balances",
+      financialReports: "Financial reports",
+      dispatchedByBuyer: "Dispatched salt by buyer",
+      financialReportsByCategory: "Financial reports by category",
+      reportLines: "Report lines",
+      buyer: "Buyer",
+      loads: "Loads",
+      netMt: "Net MT",
+      value: "Value",
+      report: "Report",
+      lines: "Lines",
+      amount: "Amount",
+      date: "Date",
+      payee: "Payee",
+      description: "Description",
+      unknownBuyer: "Unknown buyer",
+      expenseCategories: {
+        EQUIPMENT_REPAIR: "Equipment repair",
+        CONTRACTOR_PAYMENT: "Contractor payments",
+        OFFICE_ADMIN: "Herat office",
+        ROAD_TRANSPORT: "Transport fares",
+        DIESEL_GENERATOR: "Diesel and generator",
+        CREW_FOOD_CAMP: "Crew food and camp",
+        MOBILE_AIRTIME: "Mobile cards",
+        MEDICAL: "Medical",
+        OVERTIME: "Overtime",
+        BANK_CHARGE: "Bank charges",
+        STAFF_WELFARE: "Staff welfare",
+        ROAD_TOLL_CUSTOMS: "Road toll and customs",
+        OFFICE_UTILITIES: "Office utilities",
+        OTHER_OPEX: "Other operating expenses",
+      },
     },
     hrHse: {
       title: "بشري سرچینې، معاشونه او د کان خوندیتوب (HSE)",

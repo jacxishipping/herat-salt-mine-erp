@@ -6,6 +6,7 @@ import { Download, Landmark, Lock, Plus, Wallet } from "lucide-react";
 import { CurrencyCode, CustomerAccount, FinancialEntry, InvoiceRecord, MompRoyaltyAssessment, TonnageContract, UserRole } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { Phase2Dict } from "@/lib/i18n-phase2";
+import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
 
@@ -66,20 +67,20 @@ export function FinanceSalesModule({
       {showForm && perms.canManageFinance && (
         <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Field label={t2.finance.entryType}><select value={entryType} onChange={(e) => setEntryType(e.target.value as FinancialEntry["entryType"])} className="field w-full"><option value="RECEIVABLE_PAYMENT">Buyer Payment (AR)</option><option value="SUPPLIER_BILL">Supplier Bill (AP)</option><option value="ROYALTY_PAYMENT">MoMP Royalty Payment</option></select></Field>
+            <Field label={t2.finance.entryType}><select value={entryType} onChange={(e) => setEntryType(e.target.value as FinancialEntry["entryType"])} className="field w-full"><option value="RECEIVABLE_PAYMENT">{t2.finance.entryTypes.RECEIVABLE_PAYMENT}</option><option value="SUPPLIER_BILL">{t2.finance.entryTypes.SUPPLIER_BILL}</option><option value="ROYALTY_PAYMENT">{t2.finance.entryTypes.ROYALTY_PAYMENT}</option></select></Field>
             <Field label={t2.finance.counterparty}><input required value={counterparty} onChange={(e) => setCounterparty(e.target.value)} className="field w-full" /></Field>
             <div className="grid grid-cols-2 gap-2">
-              <Field label="Currency"><select value={entryCurrency} onChange={(e) => setEntryCurrency(e.target.value as CurrencyCode)} className="field w-full"><option value="AFN">AFN ؋</option><option value="USD">USD $</option></select></Field>
+              <Field label={t2.finance.currency}><select value={entryCurrency} onChange={(e) => setEntryCurrency(e.target.value as CurrencyCode)} className="field w-full"><option value="AFN">AFN ؋</option><option value="USD">USD $</option></select></Field>
               <Field label={t2.finance.amount}><input type="number" required min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="field w-full mono" /></Field>
             </div>
             <Field label={t2.finance.method}><select value={method} onChange={(e) => setMethod(e.target.value as "CASH" | "BANK_TRANSFER" | "HAWALA")} className="field w-full"><option value="HAWALA">{t.common.hawala}</option><option value="BANK_TRANSFER">{t.common.bankTransfer}</option><option value="CASH">{t.common.cash}</option></select></Field>
             {method === "HAWALA" && (
               <>
                 <Field label={t2.finance.sarafName}><input required value={hawalaSarafName} onChange={(e) => setHawalaSarafName(e.target.value)} className="field w-full" /></Field>
-                <Field label={t2.finance.hawalaCode}><input required value={hawalaCode} onChange={(e) => setHawalaCode(e.target.value)} className="field w-full mono" placeholder="HW-2026-XXXX" /></Field>
+                <Field label={t2.finance.hawalaCode}><input required value={hawalaCode} onChange={(e) => setHawalaCode(e.target.value)} className="field w-full mono" placeholder={t2.finance.hawalaCodePlaceholder} /></Field>
               </>
             )}
-            {method === "BANK_TRANSFER" && <Field label="Bank Reference #"><input required value={bankRef} onChange={(e) => setBankRef(e.target.value)} className="field w-full mono" placeholder="AIB / Azizi Bank Ref" /></Field>}
+            {method === "BANK_TRANSFER" && <Field label={t2.finance.bankReference}><input required value={bankRef} onChange={(e) => setBankRef(e.target.value)} className="field w-full mono" placeholder={t2.finance.bankReferencePlaceholder} /></Field>}
           </div>
           <div className="flex justify-end gap-2 pt-3" style={{ borderTop: "1px solid var(--border-hair)" }}>
             <button type="button" onClick={() => setShowForm(false)} className="btn btn-ghost">{t.weighbridge.close}</button>
@@ -97,7 +98,7 @@ export function FinanceSalesModule({
             <div key={c.id} className="surface surface-lift p-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="chip active mono text-[11px]">{c.code}</span>
-                <span className="text-[11px] font-medium" style={{ color: "var(--accent)" }}>{c.customerType}</span>
+                <span className="text-[11px] font-medium" style={{ color: "var(--accent)" }}>{t2.finance.customerTypes[c.customerType]}</span>
               </div>
               <h4 className="text-sm font-semibold">{c.companyName}</h4>
               <div className="flex justify-between text-xs tnum" style={{ color: "var(--text-secondary)" }}>
@@ -122,10 +123,10 @@ export function FinanceSalesModule({
             <tbody>
               {financialLedger.map((f) => (
                 <tr key={f.id}>
-                  <td className="px-4 py-3 mono font-semibold">{f.entryType}</td>
+                  <td className="px-4 py-3 mono font-semibold">{t2.finance.entryTypes[f.entryType]}</td>
                   <td className="px-4 py-3">{f.counterparty}</td>
-                  <td className="px-4 py-3" style={{ color: "var(--text-secondary)" }}>{f.method}</td>
-                  <td className="px-4 py-3 mono" style={{ color: "var(--text-muted)" }}>{f.hawalaCode ? `${f.hawalaSarafName} (${f.hawalaCode})` : f.bankRef || "CASH-DESK"}</td>
+                  <td className="px-4 py-3" style={{ color: "var(--text-secondary)" }}>{paymentMethodLabel(f.method, t)}</td>
+                  <td className="px-4 py-3 mono" style={{ color: "var(--text-muted)" }}>{f.hawalaCode ? `${f.hawalaSarafName} (${f.hawalaCode})` : f.bankRef || t2.finance.cashDeskFallback}</td>
                   <td className="px-4 py-3 text-end mono font-semibold">{formatCurrency(f.amountAfnEquiv, currency, f.lockedUsdToAfn)}<span className="block text-[10px]" style={{ color: "var(--text-muted)" }}>({f.amount} {f.currency} @ {f.lockedUsdToAfn})</span></td>
                 </tr>
               ))}
@@ -150,7 +151,7 @@ export function FinanceSalesModule({
                   <td className="px-4 py-3 text-end mono">{formatNumber(r.exportedMt, 1)}</td>
                   <td className="px-4 py-3 mono" style={{ color: "var(--text-muted)" }}>{r.customsBorderRef}</td>
                   <td className="px-4 py-3 text-end mono font-semibold">{formatCurrency(r.totalRoyaltyAfn, currency, usdToAfn)}</td>
-                  <td className="px-4 py-3 text-end">{r.status === "PENDING" && perms.canManageFinance ? <button onClick={() => onUpdateRoyaltyStatus(r.id, "FILED")} className="btn py-1 px-2.5 text-xs" style={{ color: "var(--amber)" }}>{t2.finance.markFiled}</button> : r.status === "FILED" && perms.canManageFinance ? <button onClick={() => onUpdateRoyaltyStatus(r.id, "PAID")} className="btn btn-success py-1 px-2.5 text-xs">{t2.finance.markPaid}</button> : <span className="text-emerald-400 font-medium">● {r.status}</span>}</td>
+                  <td className="px-4 py-3 text-end">{r.status === "PENDING" && perms.canManageFinance ? <button onClick={() => onUpdateRoyaltyStatus(r.id, "FILED")} className="btn py-1 px-2.5 text-xs" style={{ color: "var(--amber)" }}>{t2.finance.markFiled}</button> : r.status === "FILED" && perms.canManageFinance ? <button onClick={() => onUpdateRoyaltyStatus(r.id, "PAID")} className="btn btn-success py-1 px-2.5 text-xs">{t2.finance.markPaid}</button> : <span className="text-emerald-400 font-medium">● {t2.finance.statuses[r.status]}</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -161,32 +162,35 @@ export function FinanceSalesModule({
       {/* Contracts & Invoices */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="surface p-4 space-y-3">
-          <div className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>Long-Term Tonnage Contracts</div>
+          <div className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t2.finance.contractsTitle}</div>
           {contracts.map((c) => {
             const pct = Math.min(100, Math.round((c.deliveredMt / c.contractedMt) * 100));
             return (
               <div key={c.id} className="space-y-1.5 pb-3" style={{ borderBottom: "1px solid var(--border-hair)" }}>
                 <div className="flex justify-between text-xs"><span className="font-medium">{c.customerName}</span><span className="chip active mono text-[10.5px]">{c.contractCode}</span></div>
-                <div className="flex justify-between text-[11px] mono" style={{ color: "var(--text-muted)" }}><span>{c.deliveredMt} / {c.contractedMt} MT ({t.grades[c.saltGrade]})</span><span>{formatCurrency(c.tierPriceAfnPerMt, currency, usdToAfn)}/MT</span></div>
+                <div className="flex justify-between text-[11px] mono" style={{ color: "var(--text-muted)" }}><span>{c.deliveredMt} / {c.contractedMt} {t.common.mt} ({t.grades[c.saltGrade]})</span><span>{formatCurrency(c.tierPriceAfnPerMt, currency, usdToAfn)}/{t.common.mt}</span></div>
                 <div className="progress-bar"><div className="progress-fill" style={{ width: `${pct}%` }} /></div>
               </div>
             );
           })}
         </div>
         <div className="surface p-4 space-y-3">
-          <div className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>Weighbridge-Linked Invoices &amp; Partial Payments</div>
+          <div className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t2.finance.invoicesTitle}</div>
           {invoices.map((inv) => {
             const remaining = Math.max(0, inv.totalAfn - inv.paidAfn);
             return (
               <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 pb-3 text-xs" style={{ borderBottom: "1px solid var(--border-hair)" }}>
                 <div>
                   <div className="mono font-semibold">{inv.invoiceNumber} <span className="font-normal" style={{ color: "var(--text-muted)" }}>({inv.ticketNumber})</span></div>
-                  <div style={{ color: "var(--text-secondary)" }}>{inv.customerName} · {inv.quantityMt} MT</div>
-                  <div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>Paid: {formatCurrency(inv.paidAfn, currency, inv.lockedUsdToAfn)} / {formatCurrency(inv.totalAfn, currency, inv.lockedUsdToAfn)}</div>
+                  <div style={{ color: "var(--text-secondary)" }}>{inv.customerName} · {inv.quantityMt} {t.common.mt}</div>
+                  <div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{formatTranslationTemplate(t2.finance.invoicePaidAmount, {
+                    paid: formatCurrency(inv.paidAfn, currency, inv.lockedUsdToAfn),
+                    total: formatCurrency(inv.totalAfn, currency, inv.lockedUsdToAfn),
+                  })}</div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={inv.status === "PAID" ? "text-emerald-400" : "text-amber-400"}>● {inv.status}</span>
-                  {remaining > 0 && perms.canManageFinance && onRecordInvoicePayment && <button onClick={() => onRecordInvoicePayment(inv.id, remaining)} className="btn btn-primary py-1 px-2 text-[11px]">Settle Balance</button>}
+                  <span className={inv.status === "PAID" ? "text-emerald-400" : "text-amber-400"}>● {t2.finance.statuses[inv.status]}</span>
+                  {remaining > 0 && perms.canManageFinance && onRecordInvoicePayment && <button onClick={() => onRecordInvoicePayment(inv.id, remaining)} className="btn btn-primary py-1 px-2 text-[11px]">{t2.finance.settleBalance}</button>}
                 </div>
               </div>
             );
@@ -199,4 +203,13 @@ export function FinanceSalesModule({
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="block space-y-1.5"><span className="field-label">{label}</span>{children}</label>;
+}
+
+function paymentMethodLabel(method: FinancialEntry["method"], t: TranslationDict) {
+  const labels: Record<FinancialEntry["method"], string> = {
+    CASH: t.common.cash,
+    BANK_TRANSFER: t.common.bankTransfer,
+    HAWALA: t.common.hawala,
+  };
+  return labels[method];
 }
