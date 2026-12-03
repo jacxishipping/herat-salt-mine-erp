@@ -78,6 +78,23 @@ public sealed class LocalizationServiceTests
     }
 
     [Fact]
+    public void EditablePendingSyncTemplateKeepsItsDynamicCount()
+    {
+        var strings = LocalizationService.ApplyOverrides(
+            LocalizationService.GetStrings(LangCode.EN),
+            new Dictionary<string, string>
+            {
+                ["PendingSyncLabelTemplate"] = "Queued items: {count}"
+            });
+
+        var label = LocalizationService.FormatTemplate(
+            strings["PendingSyncLabelTemplate"],
+            new Dictionary<string, string> { ["count"] = "3" });
+
+        Assert.Equal("Queued items: 3", label);
+    }
+
+    [Fact]
     public void ValidateCatalogRejectsUnknownKeysAndPlaceholderChanges()
     {
         var unknownKeyCatalog = new TranslationCatalog();
