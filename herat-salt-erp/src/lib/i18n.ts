@@ -184,6 +184,26 @@ export interface TranslationDict {
     close: string;
     qrVerify: string;
     scaleId: string;
+    scaleSerialPlaceholder: string;
+    truckPlatePlaceholder: string;
+    driverTazkiraPlaceholder: string;
+    hawalaCodePlaceholder: string;
+    grossWeightValidation: string;
+    weighTimeValidation: string;
+    ticketIssueFailed: string;
+    voidActionFailed: string;
+    scaleBridgeUnavailable: string;
+    lockedScaleWeight: string;
+    captureScaleWeight: string;
+    allTickets: string;
+    value: string;
+    pricingBreakdown: string;
+    landedCost: string;
+    suggestedPrice: string;
+    marginPercent: string;
+    applySuggestedPrice: string;
+    printThermalPdf: string;
+    qrSealLabel: string;
   };
   extraction: {
     title: string;
@@ -426,6 +446,28 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       close: "Close",
       qrVerify: "Scan to verify MoMP & Kanta integrity",
       scaleId: "Scale ID",
+      scaleSerialPlaceholder: "32AG2W-3214",
+      truckPlatePlaceholder: "Plate on the slip",
+      driverTazkiraPlaceholder: "1399-0211-54820",
+      hawalaCodePlaceholder: "Saraf / Hawala Code",
+      grossWeightValidation: "Gross weight must be greater than tare weight.",
+      weighTimeValidation: "Write the weigh date and time from the slip.",
+      ticketIssueFailed: "Ticket was not issued.",
+      voidActionFailed: "Action failed",
+      scaleBridgeUnavailable: "The scale bridge is not connected. Type the gross weight from the slip.",
+      lockedScaleWeight: "Locked {weight} kg from {device} ({mode})",
+      captureScaleWeight: "Capture RS-232 Kanta Weight",
+      allTickets: "All",
+      value: "Value",
+      pricingBreakdown:
+        "Extraction {extraction} + Processing/I₂ {processing} + Bags {bags} + MoMP {royalty} + Freight {freight} =",
+      landedCost: "Landed {landed} AFN/MT",
+      suggestedPrice:
+        "Suggested ({source}): {priceAfn} AFN/MT (${priceUsd}/MT) · Est. Profit: {profit}",
+      marginPercent: "Margin %",
+      applySuggestedPrice: "Apply Auto-Price",
+      printThermalPdf: "80mm RTL / PDF",
+      qrSealLabel: "SHA-256 SEAL",
     },
     extraction: {
       title: "Quarry, Brine Pan & Fleet Extraction Logs",
@@ -684,6 +726,28 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       close: "بستن",
       qrVerify: "برای تایید اصالت وزارت معادن اسکن کنید",
       scaleId: "شناسه کانته",
+      scaleSerialPlaceholder: "32AG2W-3214",
+      truckPlatePlaceholder: "Plate on the slip",
+      driverTazkiraPlaceholder: "1399-0211-54820",
+      hawalaCodePlaceholder: "Saraf / Hawala Code",
+      grossWeightValidation: "Gross weight must be greater than tare weight.",
+      weighTimeValidation: "Write the weigh date and time from the slip.",
+      ticketIssueFailed: "Ticket was not issued.",
+      voidActionFailed: "Action failed",
+      scaleBridgeUnavailable: "The scale bridge is not connected. Type the gross weight from the slip.",
+      lockedScaleWeight: "Locked {weight} kg from {device} ({mode})",
+      captureScaleWeight: "Capture RS-232 Kanta Weight",
+      allTickets: "All",
+      value: "Value",
+      pricingBreakdown:
+        "Extraction {extraction} + Processing/I₂ {processing} + Bags {bags} + MoMP {royalty} + Freight {freight} =",
+      landedCost: "Landed {landed} AFN/MT",
+      suggestedPrice:
+        "Suggested ({source}): {priceAfn} AFN/MT (${priceUsd}/MT) · Est. Profit: {profit}",
+      marginPercent: "Margin %",
+      applySuggestedPrice: "Apply Auto-Price",
+      printThermalPdf: "80mm RTL / PDF",
+      qrSealLabel: "SHA-256 SEAL",
     },
     extraction: {
       title: "گزارش استخراج معدن، حوضچه‌های تبخیر و ماشین‌آلات",
@@ -942,6 +1006,28 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       close: "تړل",
       qrVerify: "د کانونو وزارت تصدیق لپاره سکن کړئ",
       scaleId: "د کانتې کوډ",
+      scaleSerialPlaceholder: "32AG2W-3214",
+      truckPlatePlaceholder: "Plate on the slip",
+      driverTazkiraPlaceholder: "1399-0211-54820",
+      hawalaCodePlaceholder: "Saraf / Hawala Code",
+      grossWeightValidation: "Gross weight must be greater than tare weight.",
+      weighTimeValidation: "Write the weigh date and time from the slip.",
+      ticketIssueFailed: "Ticket was not issued.",
+      voidActionFailed: "Action failed",
+      scaleBridgeUnavailable: "The scale bridge is not connected. Type the gross weight from the slip.",
+      lockedScaleWeight: "Locked {weight} kg from {device} ({mode})",
+      captureScaleWeight: "Capture RS-232 Kanta Weight",
+      allTickets: "All",
+      value: "Value",
+      pricingBreakdown:
+        "Extraction {extraction} + Processing/I₂ {processing} + Bags {bags} + MoMP {royalty} + Freight {freight} =",
+      landedCost: "Landed {landed} AFN/MT",
+      suggestedPrice:
+        "Suggested ({source}): {priceAfn} AFN/MT (${priceUsd}/MT) · Est. Profit: {profit}",
+      marginPercent: "Margin %",
+      applySuggestedPrice: "Apply Auto-Price",
+      printThermalPdf: "80mm RTL / PDF",
+      qrSealLabel: "SHA-256 SEAL",
     },
     extraction: {
       title: "د کان استخراج، تبخیر حوضونو او ماشینرۍ راپور",
