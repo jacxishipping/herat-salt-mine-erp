@@ -20,6 +20,7 @@ export function fixture() {
   ].map((key) => [key, []]));
   state.usdToAfn = 71.5;
   state.appSettings = {};
+  state.translationCatalog = { en: {}, fa: {}, ps: {} };
   state.zones.push({ id: "zone-1", code: "GHR-PIT-01", todayExtractedMt: 0 });
   state.warehouses.push({ id: "wh-1", code: "WH-GHR-SITE" });
   state.warehouseStock.push(

@@ -56,6 +56,7 @@ import {
   QcLabTest,
   SupplierBill,
   TonnageContract,
+  TranslationCatalog,
   UserRole,
   Warehouse,
   WarehouseStockItem,
@@ -90,6 +91,7 @@ import { UI_TEXT } from "@/lib/ui-text";
 import { normalizeTableText } from "@/lib/data-table";
 import { tabFromHash, type ActiveTab } from "@/lib/navigation";
 import { clientFetch, responseError } from "@/lib/client-request";
+import { applyTranslationOverrides } from "@/lib/runtime-translations";
 
 const NavigationSearch = createContext("");
 
@@ -167,6 +169,7 @@ function ErpClientShell() {
   const [consumables, setConsumables] = useState<ConsumableItem[]>([]);
   const [governmentObligations, setGovernmentObligations] = useState<GovernmentObligation[]>([]);
   const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [translationCatalog, setTranslationCatalog] = useState<TranslationCatalog>({ en: {}, fa: {}, ps: {} });
   const [mompRoyalties, setMompRoyalties] = useState<MompRoyaltyAssessment[]>([]);
   const [payrollRecords, setPayrollRecords] = useState<EmployeePayrollRecord[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
@@ -174,9 +177,9 @@ function ErpClientShell() {
   const [hseIncidents, setHseIncidents] = useState<HseIncident[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
 
-  const t = TRANSLATIONS[lang];
-  const t2 = PHASE2_TRANSLATIONS[lang];
-  const ui = UI_TEXT[lang];
+  const t = applyTranslationOverrides(TRANSLATIONS[lang], translationCatalog[lang]);
+  const t2 = applyTranslationOverrides(PHASE2_TRANSLATIONS[lang], translationCatalog[lang]);
+  const ui = applyTranslationOverrides(UI_TEXT[lang], translationCatalog[lang]);
   const effectiveOnline = isBrowserOnline && !isOfflineSimulated;
 
   const authHeaders = useCallback((): Record<string, string> => {
@@ -322,6 +325,7 @@ function ErpClientShell() {
       setConsumables(data.consumables || []);
       setGovernmentObligations(data.governmentObligations || []);
       if (data.appSettings) setAppSettings(data.appSettings);
+      if (data.translationCatalog) setTranslationCatalog(data.translationCatalog);
       setMompRoyalties(data.mompRoyalties || []);
       setPayrollRecords(data.payrollRecords || []);
       setPpeIssuances(data.ppeIssuances || []);

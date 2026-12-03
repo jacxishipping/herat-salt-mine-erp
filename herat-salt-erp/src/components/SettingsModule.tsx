@@ -1,6 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { flattenTranslations, validateTranslationCatalog } from "@/lib/runtime-translations";
+import { TRANSLATIONS } from "@/lib/i18n";
+import { PHASE2_TRANSLATIONS } from "@/lib/i18n-phase2";
+import { DATA_TABLE_LABELS } from "@/lib/data-table-labels";
 import { Lock } from "lucide-react";
 import { UI_TEXT } from "@/lib/ui-text";
 import {
@@ -10,12 +14,14 @@ import {
   LangCode,
   MineZone,
   OperatorAccount,
+  TranslationCatalog,
   UserRole,
   Warehouse,
 } from "@/types/erp";
 
 interface SettingsSnapshot {
   appSettings: AppSettings;
+  translationCatalog: TranslationCatalog;
   usdToAfn: number;
   zones: MineZone[];
   warehouses: Warehouse[];
@@ -49,6 +55,7 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [company, setCompany] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [usdToAfn, setUsdToAfn] = useState(71.5);
+  const [translationCatalog, setTranslationCatalog] = useState<TranslationCatalog>({ en: {}, fa: {}, ps: {} });
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newOperator, setNewOperator] = useState<OperatorAccount & { password: string }>({
@@ -69,6 +76,8 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
         setSnapshot(data);
         setCompany(data.appSettings);
         setUsdToAfn(data.usdToAfn);
+        setTranslationCatalog(data.translationCatalog || { en: {}, fa: {}, ps: {} });
+        setTranslationCatalog(data.translationCatalog || { en: {}, fa: {}, ps: {} });
       })
       .catch((failure) => { if (!cancel) setError(failure instanceof Error ? failure.message : ui.loadFailed); });
     return () => {
@@ -137,6 +146,10 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
       {error ? <p role="alert" className="form-feedback form-error">{error}</p> : null}
       {busy && <p role="status">{ui.saving}</p>}
       <LanguagePreference lang={lang} onLanguageChange={onLanguageChange} />
+      <TranslationsEditor
+        catalog={translationCatalog}
+        onSave={(catalog) => commit({ section: "translations", catalog }, "Translations saved.")}
+      />
       <fieldset disabled={busy} className="async-fields">
       <section className="surface p-4 space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
@@ -225,6 +238,136 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
       </section>
       </fieldset>
     </div>
+  );
+}
+
+function TranslationsEditor({
+  catalog,
+  onSave,
+}: {
+  catalog: TranslationCatalog;
+  onSave: (catalog: TranslationCatalog) => Promise<boolean>;
+}) {
+  const [activeLang, setActiveLang] = useState<LangCode>("en");
+  const [query, setQuery] = useState("");
+  const [draft, setDraft] = useState<TranslationCatalog>(catalog);
+  const [error, setError] = useState<string | null>(null);
+
+  const defaults = {
+    en: { ...flattenTranslations(TRANSLATIONS.en), ...flattenTranslations(PHASE2_TRANSLATIONS.en), ...flattenTranslations(UI_TEXT.en), ...flattenTranslations(DATA_TABLE_LABELS.en) },
+    fa: { ...flattenTranslations(TRANSLATIONS.fa), ...flattenTranslations(PHASE2_TRANSLATIONS.fa), ...flattenTranslations(UI_TEXT.fa), ...flattenTranslations(DATA_TABLE_LABELS.fa) },
+    ps: { ...flattenTranslations(TRANSLATIONS.ps), ...flattenTranslations(PHASE2_TRANSLATIONS.ps), ...flattenTranslations(UI_TEXT.ps), ...flattenTranslations(DATA_TABLE_LABELS.ps) },
+  } satisfies Record<LangCode, Record<string, string>>;
+
+  const rows = Object.entries(defaults[activeLang])
+    .filter(([key, value]) => {
+      const needle = query.trim().toLowerCase();
+      return !needle || key.toLowerCase().includes(needle) || value.toLowerCase().includes(needle) || String(draft[activeLang][key] || "").toLowerCase().includes(needle);
+    })
+    .sort(([left], [right]) => left.localeCompare(right));
+
+  function setValue(key: string, value: string) {
+    setDraft((current) => {
+      const next = { ...current[activeLang] };
+      if (value) next[key] = value;
+      else delete next[key];
+      return { ...current, [activeLang]: next };
+    });
+  }
+
+  async function save() {
+    try {
+      const validated = validateTranslationCatalog(draft);
+      for (const lang of ["en", "fa", "ps"] as const) {
+        for (const key of Object.keys(validated[lang])) {
+          if (!defaults[lang][key]) throw new Error(`Unknown ${lang} translation key: ${key}`);
+        }
+      }
+      setError(null);
+      await onSave(validated);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Translations could not be saved.");
+    }
+  }
+
+  function resetLanguage() {
+    setDraft((current) => ({ ...current, [activeLang]: {} }));
+  }
+
+  function exportCatalog() {
+    const blob = new Blob([JSON.stringify(draft, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "herat-salt-erp-translations.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importCatalog(file: File) {
+    try {
+      const imported = validateTranslationCatalog(JSON.parse(await file.text()));
+      for (const lang of ["en", "fa", "ps"] as const) {
+        for (const key of Object.keys(imported[lang])) {
+          if (!defaults[lang][key]) throw new Error(`Unknown ${lang} translation key: ${key}`);
+        }
+      }
+      setDraft(imported);
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Translation import failed.");
+    }
+  }
+
+  return (
+    <section className="surface p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wider">Translations</h3>
+          <p className="text-[11px] mt-1" style={{ color: "var(--text-secondary)" }}>Edit application text without changing source code.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <label className="btn cursor-pointer">
+            Import
+            <input className="sr-only" type="file" accept=".json,application/json" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void importCatalog(file);
+            }} />
+          </label>
+          <button type="button" className="btn" onClick={exportCatalog}>Export</button>
+          <button type="button" className="btn" onClick={resetLanguage}>Reset {activeLang.toUpperCase()}</button>
+          <button type="button" className="btn btn-primary" onClick={() => void save()}>Save translations</button>
+        </div>
+      </div>
+      {error && <p role="alert" className="form-feedback form-error">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        {(["en", "fa", "ps"] as const).map((lang) => (
+          <button key={lang} type="button" className={`chip ${activeLang === lang ? "active" : ""}`} onClick={() => setActiveLang(lang)}>
+            {lang === "en" ? "English" : lang === "fa" ? "Dari" : "Pashto"}
+          </button>
+        ))}
+      </div>
+      <label className="block">
+        <span className="sr-only">Search translations</span>
+        <input className="field w-full max-w-md text-xs" type="search" placeholder="Search keys or text..." value={query} onChange={(event) => setQuery(event.target.value)} />
+      </label>
+      <div className="max-h-[420px] overflow-auto" style={{ borderTop: "1px solid var(--border-hair)" }}>
+        {rows.map(([key, defaultValue]) => (
+          <label key={key} className="grid grid-cols-1 md:grid-cols-2 gap-3 py-3" style={{ borderBottom: "1px solid var(--border-hair)" }}>
+            <span className="min-w-0">
+              <code className="block text-[10px] break-all" style={{ color: "var(--text-muted)" }}>{key}</code>
+              <span className="block text-xs mt-1">{defaultValue}</span>
+            </span>
+            <input
+              className="field w-full text-xs"
+              value={draft[activeLang][key] ?? ""}
+              placeholder={defaultValue}
+              onChange={(event) => setValue(key, event.target.value)}
+            />
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }
 

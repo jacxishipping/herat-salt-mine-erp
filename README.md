@@ -51,6 +51,10 @@ dotnet test herat-salt-erp-win.tests\HeratSaltErp.Tests.csproj --configuration R
 
 Desktop regression tests cover hardware read failure, explicit simulation, and independent buyer/destination cache fields. Build outputs remain under the ignored `bin` and `obj` directories.
 
+## Editable translations
+
+Mine owners can open Settings and edit application text in English, Dari, or Pashto. The web editor supports search, save, reset, import, and export. The Windows editor supports search, live overrides, reset, import, export, and local snapshot persistence. Custom values override built-in dictionaries and missing/invalid values fall back safely.
+
 ## Advanced desktop tables
 
 All 28 Windows WPF data grids share global search, per-column text filters, a visible **Reset** control, and English/Dari/Pashto labels. Search and column filters compose with existing weighbridge status and journal account filters. Each grid uses an independent collection view, so filtering does not mutate or cross-filter shared source collections.

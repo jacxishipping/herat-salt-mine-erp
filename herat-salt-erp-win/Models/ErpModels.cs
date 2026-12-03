@@ -276,6 +276,14 @@ public sealed class AppSettings
     public string ComPort { get; set; } = "COM3";
     public int BaudRate { get; set; } = 9600;
     public string SyncApiBaseUrl { get; set; } = "http://localhost:3000";
+    public TranslationCatalog TranslationCatalog { get; set; } = new();
+}
+
+public sealed class TranslationCatalog
+{
+    public Dictionary<string, string> En { get; set; } = new();
+    public Dictionary<string, string> Fa { get; set; } = new();
+    public Dictionary<string, string> Ps { get; set; } = new();
 }
 
 public sealed class GlAccount

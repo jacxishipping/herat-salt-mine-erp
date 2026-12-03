@@ -1170,6 +1170,39 @@
                                     Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                         </Grid>
 
+                        <!-- EDITABLE TRANSLATION CATALOG -->
+                        <Border Style="{StaticResource SurfaceCardStyle}" Padding="0" Margin="0,0,0,14">
+                            <StackPanel>
+                                <Grid Margin="14,12,14,8">
+                                    <StackPanel>
+                                        <TextBlock Text="TRANSLATIONS" Style="{StaticResource SectionHeaderStyle}" />
+                                        <TextBlock Text="Search and edit English, Dari, or Pashto application text."
+                                                   FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <ComboBox ItemsSource="{Binding AllLanguages}" SelectedItem="{Binding TranslationEditLang}"
+                                                  Style="{StaticResource SaaSComboBoxStyle}" Width="110" Margin="0,0,8,0" />
+                                        <TextBox Text="{Binding TranslationSearch, UpdateSourceTrigger=PropertyChanged}"
+                                                 Style="{StaticResource SaaSTextBoxStyle}" Width="220" Margin="0,0,8,0" />
+                                        <Button Content="Reset language" Command="{Binding ResetTranslationsCommand}"
+                                                Style="{StaticResource SecondaryButtonStyle}" />
+                                        <Button Content="Import" Command="{Binding ImportTranslationsCommand}"
+                                                Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0" />
+                                        <Button Content="Export" Command="{Binding ExportTranslationsCommand}"
+                                                Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                                <DataGrid ItemsSource="{Binding TranslationRows}" Style="{StaticResource SaaSDataGridStyle}"
+                                          IsReadOnly="False" MaxHeight="360">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="220" IsReadOnly="True" />
+                                        <DataGridTextColumn Header="Built-in text" Binding="{Binding DefaultValue}" Width="*" IsReadOnly="True" />
+                                        <DataGridTextColumn Header="Custom text" Binding="{Binding Override, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
                         <!-- 10A. COMPANY & MOMP LICENSE PROFILE -->
                         <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,14">
                             <StackPanel>

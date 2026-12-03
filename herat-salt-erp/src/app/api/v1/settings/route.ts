@@ -6,6 +6,7 @@ import {
   saveCompanySettings,
   saveCustomerSettings,
   saveOperatorSettings,
+  saveTranslationSettings,
   saveWarehouseSettings,
   saveZoneSettings,
   settingsSnapshot,
@@ -34,6 +35,9 @@ export async function POST(request: Request) {
     if (section === "company") {
       const saved = await saveCompanySettings(actor, body);
       return NextResponse.json(saved);
+    }
+    if (section === "translations") {
+      return NextResponse.json({ translationCatalog: await saveTranslationSettings(actor, body.catalog) });
     }
     if (section === "zone") return NextResponse.json({ zone: await saveZoneSettings(actor, body) });
     if (section === "warehouse") {

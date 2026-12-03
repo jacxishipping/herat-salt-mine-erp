@@ -1,54 +1,69 @@
-# Implementation Plan: Desktop DataGrid Search and Filters
+# Implementation Plan: Editable Application Translations
 
-Source spec: `docs/superpowers/specs/2026-12-03-desktop-datagrid-search-filter-design.md`
+Source spec: `docs/superpowers/specs/2026-12-03-editable-translations-design.md`
 
 ## Overview
 
-Add shared search and per-column filtering to every WPF `DataGrid` in the Windows ERP while preserving the existing weighbridge status and journal account filters.
+Add a mine-owner-only runtime translation catalog that covers the web and Windows UI, with English, Dari, and Pashto overrides, search, reset, import/export, and safe built-in fallbacks.
 
 ## Architecture Decisions
 
-- Implement an attached WPF behavior activated by the existing `SaaSDataGridStyle`.
-- Use independent `ListCollectionView` instances so filtering one grid never mutates or filters the underlying collection for another grid.
-- Exclude template/action columns from column filters.
-- Keep global search and existing module-specific filters as separate composed conditions.
-- Reuse the existing language dictionary and theme resource styles.
+- Keep built-in dictionaries as defaults and persist only overrides.
+- Use stable dotted keys so translations are searchable and independent of layout.
+- Merge overrides at localization boundaries rather than editing UI modules directly.
+- Reuse web Settings RBAC and persistence patterns.
+- Reuse Windows local snapshot persistence and localization dictionaries.
+- Migrate remaining hardcoded web text and XAML text incrementally.
 
 ## Task List
 
-### Phase 1: Foundation
-- [x] Add a pure filtering engine with global-search and per-column matching.
-- [x] Add unit tests for global search, exact combination, numeric values, and clearing filters.
-- [x] Add the attached WPF behavior and activate it in `SaaSDataGridStyle`.
+### Phase 1: Catalog Foundation
+- [x] Task 1: Define shared web catalog types and merge/fallback logic.
+- [x] Task 2: Persist web overrides in the settings store and PostgreSQL.
+- [x] Task 3: Add Settings API read/write validation for the `translations` section.
 
-### Checkpoint: Foundation
-- [x] Focused tests pass.
-- [x] Windows project builds.
-- [x] Core behavior is independent between grids.
+### Checkpoint: Catalog Foundation
+- [x] Web catalog tests pass.
+- [x] Missing keys fall back safely.
+- [x] Non-owner API requests are denied.
 
-### Phase 2: Grid Rollout
-- [x] Verify all 28 grids automatically receive the shared toolbar through the existing style.
-- [x] Preserve weighbridge status and journal account filters.
-- [x] Add localized labels for Search and Filters.
+### Phase 2: Web Editor and Runtime
+- [x] Task 4: Add a searchable Translations editor to web Settings.
+- [x] Task 5: Add save/reset/import/export and inline validation.
+- [ ] Task 6: Migrate primary navigation, shared controls, table labels, and status names to catalog keys.
+- [ ] Task 7: Continue migrating remaining web module text in small verified slices.
 
-### Checkpoint: Grid Rollout
-- [x] Every `SaaSDataGridStyle` grid has the toolbar.
-- [x] Search and filters combine with existing module filters.
-- [x] No grid mutates its source collection.
+### Checkpoint: Web Runtime
+- [x] Mine owner can edit and restore all three languages.
+- [x] Web build, lint, and tests pass.
+- [x] Custom text appears after save/reload.
 
-### Phase 3: Verification
-- [x] Build the Windows app in Release.
-- [x] Run desktop tests.
-- [x] Review the diff for unintended changes.
+### Phase 3: Windows Catalog and Editor
+- [x] Task 8: Add translation overrides to Windows app settings and local snapshot.
+- [x] Task 9: Merge overrides in `LocalizationService`.
+- [x] Task 10: Add a searchable Windows Translations editor with reset/import/export.
+- [ ] Task 11: Replace primary WPF bindings and remaining localized hardcoded text in verified slices.
+
+### Checkpoint: Windows Runtime
+- [x] Windows build and tests pass.
+- [x] Custom text appears after Save All Settings/reload.
+- [x] Existing offline snapshot behavior remains intact.
+
+### Phase 4: Full Verification
+- [x] Task 12: Verify no non-owner can edit translations.
+- [x] Task 13: Verify import validation, fallback, and audit behavior.
+- [x] Task 14: Review the final diff and update documentation.
 
 ### Checkpoint: Complete
-- [x] All acceptance criteria met.
+- [x] Web build, lint, and tests pass.
+- [x] Windows build and tests pass.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Replacing `ItemsSource` can break binding updates | Medium | Retain the source collection and create a separate independent view. |
-| Wrapping grids can alter layout | Medium | Add a thin wrapper only and preserve grid margin/alignment. |
-| Action/template columns have no binding | Low | Exclude template columns from the filter panel. |
-| Existing module filters overlap global search | Medium | Compose predicates rather than replacing underlying collections. |
+| Migrating every hardcoded string is a large diff | High | Use catalog keys in shared and high-traffic surfaces first, then module slices. |
+| PostgreSQL and local store can diverge | Medium | Use the existing settings snapshot model and refresh/save transaction patterns. |
+| Unknown import keys could hide mistakes | Medium | Reject unknown keys or report them clearly without changing the catalog. |
+| Windows cannot bind dynamic dictionary values everywhere | Medium | Centralize text resolution and bind keys to resolved values. |
+| Translation editing can alter security labels | Medium | Restrict edits to mine owner; allow reset and audit changes. |

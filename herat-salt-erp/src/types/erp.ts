@@ -1,5 +1,6 @@
 export type LangCode = "en" | "fa" | "ps";
 export type CurrencyCode = "AFN" | "USD";
+export type TranslationCatalog = Record<LangCode, Record<string, string>>;
 
 export type UserRole =
   | "MINE_OWNER"

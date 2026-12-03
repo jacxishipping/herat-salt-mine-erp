@@ -29,6 +29,25 @@ public sealed class DataSafetyTests
     }
 
     [Fact]
+    public void TranslationOverridesMergeWithoutChangingDefaults()
+    {
+        var defaults = new Dictionary<string, string>
+        {
+            ["NavDashboard"] = "Executive Dashboard",
+            ["NavSettings"] = "Settings"
+        };
+        var overrides = new Dictionary<string, string>
+        {
+            ["NavDashboard"] = "Operations Home"
+        };
+
+        var merged = LocalizationService.ApplyOverrides(defaults, overrides);
+
+        Assert.Equal("Operations Home", merged["NavDashboard"]);
+        Assert.Equal("Settings", merged["NavSettings"]);
+    }
+
+    [Fact]
     public void TicketCacheRoundTripKeepsBuyerAndDestinationSeparate()
     {
         var ticket = new WeighbridgeTicket

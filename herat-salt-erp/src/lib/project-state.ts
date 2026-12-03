@@ -40,6 +40,7 @@ export function projectStateForRole(
     hseIncidents: visible(perms.canLogHse, state.hseIncidents),
     mineExpenses: visible(perms.canViewFinancials, state.mineExpenses || []),
     appSettings: state.appSettings,
+    translationCatalog: role === "MINE_OWNER" ? state.translationCatalog : { en: {}, fa: {}, ps: {} },
     operators: role === "MINE_OWNER" ? state.operators || [] : [],
     glAccounts: visible(perms.canViewFinancials, state.glAccounts || []),
     journals: visible(perms.canViewFinancials, state.journals || []),
