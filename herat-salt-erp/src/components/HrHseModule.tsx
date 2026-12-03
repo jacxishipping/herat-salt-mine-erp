@@ -52,10 +52,10 @@ export function HrHseModule({
         <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Field label={t2.hrHse.zone}><select value={zoneCode} onChange={(e) => setZoneCode(e.target.value)} className="field w-full">{zones.map((z) => <option key={z.id} value={z.code}>{z.code}</option>)}</select></Field>
-            <Field label={t2.hrHse.incidentType}><select value={incidentType} onChange={(e) => setIncidentType(e.target.value as HseIncident["incidentType"])} className="field w-full"><option value="DUST_EXCEEDANCE">Dust / PM10 Check</option><option value="NEAR_MISS">Near Miss</option><option value="EQUIPMENT_HAZARD">Equipment Hazard</option><option value="INJURY">Injury</option></select></Field>
-            <Field label={t2.hrHse.severity}><select value={severity} onChange={(e) => setSeverity(e.target.value as HseIncident["severity"])} className="field w-full"><option value="LOW">LOW</option><option value="MEDIUM">MEDIUM</option><option value="HIGH">HIGH</option><option value="CRITICAL">CRITICAL</option></select></Field>
+            <Field label={t2.hrHse.incidentType}><select value={incidentType} onChange={(e) => setIncidentType(e.target.value as HseIncident["incidentType"])} className="field w-full">{Object.entries(t2.hrHse.incidentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+            <Field label={t2.hrHse.severity}><select value={severity} onChange={(e) => setSeverity(e.target.value as HseIncident["severity"])} className="field w-full">{Object.entries(t2.hrHse.severities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
           </div>
-          <Field label={t2.hrHse.description}><input required value={description} onChange={(e) => setDescription(e.target.value)} className="field w-full" placeholder="Describe safety inspection, PPE check, or corrective action..." /></Field>
+          <Field label={t2.hrHse.description}><input required value={description} onChange={(e) => setDescription(e.target.value)} className="field w-full" placeholder={t2.hrHse.incidentDescriptionPlaceholder} /></Field>
           <div className="flex items-center gap-3">
             <button type="button" onClick={() => setPpeCompliant((v) => !v)} className={`toggle ${ppeCompliant ? "on" : ""}`} aria-label={t2.hrHse.ppeCompliant} />
             <span className="text-xs">{t2.hrHse.ppeCompliant}</span>
@@ -78,17 +78,18 @@ export function HrHseModule({
             <tbody>
               {payrollRecords.map((emp) => (
                 <tr key={emp.id}>
-                  <td className="px-4 py-3"><div className="font-medium">{emp.fullName}</div><div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{emp.employeeCode}{emp.tazkiraNo && emp.tazkiraNo !== emp.employeeCode ? ` · ${emp.tazkiraNo}` : ""}{emp.salaryStatus === "PAID" ? " · PAID" : ""}</div></td>
+                  <td className="px-4 py-3"><div className="font-medium">{emp.fullName}</div><div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{emp.employeeCode}{emp.tazkiraNo && emp.tazkiraNo !== emp.employeeCode ? ` · ${emp.tazkiraNo}` : ""}{emp.salaryStatus === "PAID" ? ` · ${t2.hrHse.salaryStatuses.PAID}` : ""}</div></td>
                   <td className="px-4 py-3" style={{ color: "var(--text-secondary)" }}>{emp.roleTitle}</td>
                   <td className="px-4 py-3 text-end mono">{emp.daysWorked}</td>
                   <td className="px-4 py-3 text-end mono">{formatCurrency(emp.dailyWageAfn, currency, usdToAfn)}</td>
                   <td className="px-4 py-3 text-end mono" style={{ color: "var(--green)" }}>+{formatCurrency(emp.tonBonusAfn + emp.overtimeAfn, currency, usdToAfn)}</td>
                   <td className="px-4 py-3 text-end mono" style={{ color: "var(--amber)" }}>-{formatCurrency(emp.advancesDeductionAfn, currency, usdToAfn)}</td>
-                  <td className="px-4 py-3 text-end mono font-semibold">{perms.canViewFinancials || perms.canManagePayroll ? formatCurrency(emp.salaryStatus === "PAID" ? 0 : emp.netPayableAfn, currency, usdToAfn) : "RBAC Restricted"}</td>
+                  <td className="px-4 py-3 text-end mono font-semibold">{perms.canViewFinancials || perms.canManagePayroll ? formatCurrency(emp.salaryStatus === "PAID" ? 0 : emp.netPayableAfn, currency, usdToAfn) : t.common.rbacRestricted}</td>
                 </tr>
               ))}
             </tbody>
           </DataTable>
+          {payrollRecords.length === 0 ? <p className="px-4 py-4 text-xs" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.emptyPayroll}</p> : null}
         </div>
       </div>
 
@@ -101,17 +102,18 @@ export function HrHseModule({
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="chip active mono text-[11px]">{inc.zoneCode}</span>
-                  <span className="text-xs font-semibold">{inc.incidentType}</span>
-                  <span className={`text-[11px] font-medium ${inc.severity === "HIGH" || inc.severity === "CRITICAL" ? "text-rose-400" : inc.severity === "MEDIUM" ? "text-amber-400" : "text-emerald-400"}`}>● {inc.severity}</span>
+                  <span className="text-xs font-semibold">{t2.hrHse.incidentTypes[inc.incidentType]}</span>
+                  <span className={`text-[11px] font-medium ${inc.severity === "HIGH" || inc.severity === "CRITICAL" ? "text-rose-400" : inc.severity === "MEDIUM" ? "text-amber-400" : "text-emerald-400"}`}>● {t2.hrHse.severities[inc.severity]}</span>
                 </div>
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{inc.description}</p>
               </div>
               <div className="text-xs flex items-center gap-2 shrink-0 mono" style={{ color: "var(--text-muted)" }}>
                 <ShieldAlert className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
-                <span>PPE: {inc.ppeCompliant ? "OK" : "Alert"} · {new Date(inc.reportedAt).toLocaleTimeString()}</span>
+                <span>{t2.hrHse.ppeCompliant}: {inc.ppeCompliant ? t2.hrHse.ppeStatuses.compliant : t2.hrHse.ppeStatuses.alert} · {new Date(inc.reportedAt).toLocaleTimeString()}</span>
               </div>
             </div>
           ))}
+          {hseIncidents.length === 0 ? <p className="px-4 py-4 text-xs" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.emptyIncidents}</p> : null}
         </div>
       </div>
 
@@ -119,25 +121,26 @@ export function HrHseModule({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="surface p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>Biometric / Tazkira RFID Shift Attendance</span>
+            <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.attendanceTitle}</span>
             {onCheckInAttendance && payrollRecords[0] && (
-              <button onClick={() => onCheckInAttendance({ clientSyncId: crypto.randomUUID(), employeeCode: payrollRecords[0].employeeCode, fullName: payrollRecords[0].fullName, shiftCode: "SHIFT_A_DAY", method: "BIOMETRIC_FINGERPRINT", checkInAt: new Date().toISOString(), status: "PRESENT" })} className="btn py-1 px-2.5 text-[11px]">+ Log Biometric Check-In</button>
+              <button onClick={() => onCheckInAttendance({ clientSyncId: crypto.randomUUID(), employeeCode: payrollRecords[0].employeeCode, fullName: payrollRecords[0].fullName, shiftCode: "SHIFT_A_DAY", method: "BIOMETRIC_FINGERPRINT", checkInAt: new Date().toISOString(), status: "PRESENT" })} className="btn py-1 px-2.5 text-[11px]">+ {t2.hrHse.logCheckIn}</button>
             )}
           </div>
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
             {attendanceRecords.map((a) => (
               <div key={a.id} className="py-2 flex items-center justify-between text-xs">
-                <div><span className="font-medium">{a.fullName}</span><span className="block mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>{a.employeeCode} · {a.method}</span></div>
-                <span className={a.syncState === "SYNCED" ? "status-dot green" : "status-dot amber"}>● {a.status} ({a.syncState})</span>
+                <div><span className="font-medium">{a.fullName}</span><span className="block mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>{a.employeeCode} · {t2.hrHse.attendanceMethods[a.method]}</span></div>
+                <span className={a.syncState === "SYNCED" ? "status-dot green" : "status-dot amber"}>● {t2.hrHse.attendanceStatuses[a.status]} ({t2.hrHse.syncStates[a.syncState]})</span>
               </div>
             ))}
+            {attendanceRecords.length === 0 ? <p className="py-2 text-xs" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.emptyAttendance}</p> : null}
           </div>
         </div>
         <div className="surface p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>PPE Issuance &amp; Dust Compliance Log</span>
+            <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.ppeTitle}</span>
             {perms.canLogHse && onIssuePpe && payrollRecords[1] && (
-              <button onClick={() => onIssuePpe({ employeeCode: payrollRecords[1].employeeCode, fullName: payrollRecords[1].fullName, items: "N95 Respirator Kit, Safety Helmet, Reflective Vest", issuedDate: new Date().toISOString().slice(0, 10) })} className="btn py-1 px-2.5 text-[11px]">+ Issue PPE Kit</button>
+              <button onClick={() => onIssuePpe({ employeeCode: payrollRecords[1].employeeCode, fullName: payrollRecords[1].fullName, items: "N95 Respirator Kit, Safety Helmet, Reflective Vest", issuedDate: new Date().toISOString().slice(0, 10) })} className="btn py-1 px-2.5 text-[11px]">+ {t2.hrHse.issuePpeKit}</button>
             )}
           </div>
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
@@ -147,6 +150,7 @@ export function HrHseModule({
                 <div style={{ color: "var(--text-secondary)" }}>{p.items}</div>
               </div>
             ))}
+            {ppeIssuances.length === 0 ? <p className="py-2 text-xs" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.emptyPpe}</p> : null}
           </div>
         </div>
       </div>

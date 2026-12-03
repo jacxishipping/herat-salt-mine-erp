@@ -259,6 +259,9 @@ export interface TranslationDict {
     summary: string;
     actor: string;
     restricted: string;
+    noEntries: string;
+    actions: Record<string, string>;
+    tables: Record<string, string>;
   };
   grades: Record<SaltGrade, string>;
   destinations: Record<DestinationType, string>;
@@ -550,6 +553,26 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       actor: "Actor",
       restricted:
         "Access Restricted: Only Mine Owner, Site Ops Manager, and Finance Officer can inspect immutable audit logs.",
+      noEntries: "No audit events have been recorded yet.",
+      actions: {
+        INSERT: "Created",
+        VOID_REQUEST: "Void requested",
+        VOID_APPROVE: "Void approved",
+        STATUS_UPDATE: "Status updated",
+        TRANSFER: "Transferred",
+        SYNC_RECONCILE: "Offline sync reconciled",
+      },
+      tables: {
+        weighbridge_tickets: "Weighbridge tickets",
+        extraction_logs: "Extraction logs",
+        processing_batches: "Processing batches",
+        financial_ledger: "Financial ledger",
+        hse_incidents: "HSE incidents",
+        fleet_maintenance: "Fleet maintenance",
+        inventory_transfers: "Inventory transfers",
+        contracts_invoices: "Contracts and invoices",
+        attendance: "Attendance",
+      },
     },
     grades: {
       INDUSTRIAL_RAW_ROCK: "Industrial Raw Rock Salt (Bulk)",
@@ -854,6 +877,26 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       actor: "کاربر",
       restricted:
         "دسترسی محدود: فقط مالک معدن، مدیر عملیات و مدیر مالی مجاز به مشاهده دفتر ممیزی هستند.",
+      noEntries: "هنوز رویدادی در دفتر ممیزی ثبت نشده است.",
+      actions: {
+        INSERT: "ایجاد شد",
+        VOID_REQUEST: "درخواست ابطال",
+        VOID_APPROVE: "ابطال تایید شد",
+        STATUS_UPDATE: "وضعیت تغییر کرد",
+        TRANSFER: "انتقال",
+        SYNC_RECONCILE: "همگام‌سازی آفلاین تطبیق شد",
+      },
+      tables: {
+        weighbridge_tickets: "تکت‌های کانته",
+        extraction_logs: "گزارش‌های استخراج",
+        processing_batches: "بچ‌های پروسس",
+        financial_ledger: "دفتر مالی",
+        hse_incidents: "حوادث HSE",
+        fleet_maintenance: "تعمیرات وسایط",
+        inventory_transfers: "انتقالات موجودی",
+        contracts_invoices: "قراردادها و بل‌ها",
+        attendance: "حاضری",
+      },
     },
     grades: {
       INDUSTRIAL_RAW_ROCK: "سنگ نمک صنعتی خام (فله)",
@@ -1158,6 +1201,26 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       actor: "کاروونکی",
       restricted:
         "محدود لاسرسی: یوازې د کان مالک، د عملیاتو مدیر او مالي مدیر دا ثبت کتلای شي.",
+      noEntries: "د تفتیش پېښې لا نه دي ثبت شوې.",
+      actions: {
+        INSERT: "جوړ شو",
+        VOID_REQUEST: "د لغوه کولو غوښتنه",
+        VOID_APPROVE: "لغوه کول تایید شول",
+        STATUS_UPDATE: "حالت بدل شو",
+        TRANSFER: "لېږد",
+        SYNC_RECONCILE: "آفلاین همغږي برابره شوه",
+      },
+      tables: {
+        weighbridge_tickets: "د ترازو ټکټونه",
+        extraction_logs: "د استخراج ریکارډونه",
+        processing_batches: "د پروسس ډلې",
+        financial_ledger: "مالي دفتر",
+        hse_incidents: "د HSE پېښې",
+        fleet_maintenance: "د وسایطو ساتنه",
+        inventory_transfers: "د زېرمو لېږد",
+        contracts_invoices: "قراردادونه او بلونه",
+        attendance: "حاضري",
+      },
     },
     grades: {
       INDUSTRIAL_RAW_ROCK: "صنعتي خامه ډبرینه مالګه",

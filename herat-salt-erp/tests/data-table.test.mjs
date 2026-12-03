@@ -147,7 +147,7 @@ test("all ERP web tables render through the shared system without losing their b
   const parity = { ...state, t: TRANSLATIONS.en, t2: PHASE2_TRANSLATIONS.en, canFinance: true, canProcess: true, canInventory: true, canExport: true, onRun: async () => {} };
   const { ParityPage, LaborDesk, PARITY_TABS } = source.load("components/ParityModules.tsx");
   const components = PARITY_TABS.map((tab) => React.createElement(ParityPage, { ...parity, tab }));
-  components.push(React.createElement(LaborDesk, { records: state.payrollRecords, zones: state.zones, canPayroll: true, canFinance: true, onRun: async () => {} }));
+  components.push(React.createElement(LaborDesk, { t2: PHASE2_TRANSLATIONS.en, records: state.payrollRecords, zones: state.zones, canPayroll: true, canFinance: true, onRun: async () => {} }));
   components.push(React.createElement(source.load("components/WeighbridgeModule.tsx").WeighbridgeModule, { ...common, tickets: state.weighbridgeTickets, customers: state.customers }));
   components.push(React.createElement(source.load("components/ExtractionModule.tsx").ExtractionModule, { ...common, fleetAssets: state.fleetAssets, extractionLogs: state.extractionLogs }));
   components.push(React.createElement(source.load("components/ProcessingInventoryModule.tsx").ProcessingInventoryModule, { ...common, ...state, tickets: state.weighbridgeTickets }));
@@ -378,4 +378,105 @@ test("accounting, expenses, suppliers, and obligations use editable labels", () 
   assert.ok(supplierHtml.includes("Awaiting payment"));
   assert.ok(obligationHtml.includes("Needs review"));
   assert.ok(obligationHtml.includes('value="CASH_PAYMENT"'));
+});
+
+test("HR and labor labels honor overrides while persisted status codes stay unchanged", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
+  const base = PHASE2_TRANSLATIONS.en;
+  const t2 = {
+    ...base,
+    hrHse: {
+      ...base.hrHse,
+      incidentTypes: { ...base.hrHse.incidentTypes, DUST_EXCEEDANCE: "Dust inspection" },
+      severities: { ...base.hrHse.severities, LOW: "Routine" },
+      salaryStatuses: { ...base.hrHse.salaryStatuses, PAID: "Settled" },
+      attendanceStatuses: { ...base.hrHse.attendanceStatuses, PRESENT: "On site" },
+      attendanceMethods: { ...base.hrHse.attendanceMethods, BIOMETRIC_FINGERPRINT: "Fingerprint scan" },
+      syncStates: { ...base.hrHse.syncStates, PENDING_SYNC: "Waiting to sync" },
+      laborTitle: "Worker registration override",
+      laborRoleSuggestions: { ...base.hrHse.laborRoleSuggestions, "Pit Laborer": "Quarry worker" },
+    },
+  };
+  const payrollRecord = {
+    id: "pay-1", employeeCode: "EMP-1", fullName: "Worker One", tazkiraNo: "TK-1",
+    roleTitle: "Worker", daysWorked: 5, dailyWageAfn: 500, tonBonusAfn: 100,
+    overtimeAfn: 0, advancesDeductionAfn: 0, netPayableAfn: 2600, salaryStatus: "PAID",
+  };
+  const { HrHseModule } = source.load("components/HrHseModule.tsx");
+  const { LaborDesk } = source.load("components/ParityModules.tsx");
+  const hrHtml = renderToStaticMarkup(React.createElement(HrHseModule, {
+    t: TRANSLATIONS.en, t2, currency: "AFN", usdToAfn: 71.5, role: "MINE_OWNER",
+    zones: [{ id: "z1", code: "GHR-PIT-01", region: "Ghoryan", nameEn: "Zone", nameFa: "زون", namePs: "زون", zoneType: "PIT", gpsCoords: "", estimatedReservesMt: 100, dailyTargetMt: 1, todayExtractedMt: 0, isActive: true }],
+    payrollRecords: [payrollRecord],
+    attendanceRecords: [{ id: "a1", clientSyncId: "sync-1", employeeCode: "EMP-1", fullName: "Worker One", shiftCode: "SHIFT_A_DAY", method: "BIOMETRIC_FINGERPRINT", checkInAt: "2026-01-01T08:00:00Z", status: "PRESENT", syncState: "PENDING_SYNC" }],
+    ppeIssuances: [],
+    hseIncidents: [{ id: "h1", zoneCode: "GHR-PIT-01", incidentType: "DUST_EXCEEDANCE", severity: "LOW", description: "Inspection", ppeCompliant: true, reportedBy: "Owner", reportedAt: "2026-01-01T08:00:00Z" }],
+    onCreateIncident: async () => {}, onCheckInAttendance: async () => {}, onIssuePpe: async () => {},
+  }));
+  const laborHtml = renderToStaticMarkup(React.createElement(LaborDesk, {
+    t2, records: [payrollRecord], zones: [], canPayroll: true, canFinance: true, onRun: async () => {},
+  }));
+
+  for (const label of ["Dust inspection", "Routine", "Settled", "On site", "Fingerprint scan", "Waiting to sync"]) {
+    assert.ok(hrHtml.includes(label), `missing HR override: ${label}`);
+  }
+  assert.ok(!hrHtml.includes("DUST_EXCEEDANCE"));
+  assert.ok(!hrHtml.includes("PRESENT"));
+  assert.ok(laborHtml.includes("Worker registration override"));
+  assert.ok(laborHtml.includes("Quarry worker"));
+  assert.ok(laborHtml.includes('value="Pit Laborer"'));
+  assert.ok(laborHtml.includes("Settled"));
+  assert.equal(payrollRecord.salaryStatus, "PAID");
+});
+
+test("audit activity uses editable action and entity labels and an empty state", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { AuditLogModule } = source.load("components/AuditLogModule.tsx");
+  const t = {
+    ...TRANSLATIONS.en,
+    audit: {
+      ...TRANSLATIONS.en.audit,
+      noEntries: "No audit activity",
+      actions: { ...TRANSLATIONS.en.audit.actions, VOID_APPROVE: "Void accepted" },
+      tables: { ...TRANSLATIONS.en.audit.tables, weighbridge_tickets: "Scale records" },
+    },
+  };
+  const props = { t, role: "MINE_OWNER", logs: [] };
+  const emptyHtml = renderToStaticMarkup(React.createElement(AuditLogModule, props));
+  const logHtml = renderToStaticMarkup(React.createElement(AuditLogModule, {
+    ...props,
+    logs: [{ id: "audit-1", tableName: "weighbridge_tickets", recordRef: "TKT-1", action: "VOID_APPROVE", summary: "Approved", actorName: "Owner", actorRole: "MINE_OWNER", createdAt: "2026-01-01T00:00:00Z" }],
+  }));
+
+  assert.ok(emptyHtml.includes("No audit activity"));
+  assert.ok(logHtml.includes("Void accepted"));
+  assert.ok(logHtml.includes("Scale records"));
+  assert.ok(!logHtml.includes("VOID_APPROVE"));
+  assert.ok(!logHtml.includes("weighbridge_tickets"));
+});
+
+test("settings owner restriction remains in place and its UI labels are editable", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
+  const { SettingsModule } = source.load("components/SettingsModule.tsx");
+  const t2 = {
+    ...PHASE2_TRANSLATIONS.en,
+    settings: {
+      ...PHASE2_TRANSLATIONS.en.settings,
+      title: "Configuration override",
+      restrictedDescription: "Only the owner can manage company settings.",
+      languageSection: "Language override",
+    },
+  };
+  const html = renderToStaticMarkup(React.createElement(SettingsModule, {
+    t: TRANSLATIONS.en, t2, role: "FINANCE_OFFICER", lang: "en", onLanguageChange: () => {},
+    loadSettings: async () => { throw new Error("should not load owner settings"); },
+    saveSettings: async () => null, onChanged: async () => {},
+  }));
+
+  assert.ok(html.includes("Configuration override"));
+  assert.ok(html.includes("Only the owner can manage company settings."));
+  assert.ok(html.includes("Language override"));
+  assert.ok(!html.includes("Company name"));
 });

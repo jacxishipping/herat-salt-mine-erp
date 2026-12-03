@@ -1,10 +1,188 @@
 import { LangCode } from "@/types/erp";
 import type {
+  AttendanceRecord,
   CustomerAccount,
+  EmployeePayrollRecord,
   FinancialEntry,
+  HseIncident,
   InvoiceRecord,
   MompRoyaltyAssessment,
+  SyncState,
 } from "@/types/erp";
+
+export interface SettingsDict {
+  title: string;
+  restrictedDescription: string;
+  loading: string;
+  description: string;
+  loadFailed: string;
+  saveFailed: string;
+  companyRates: string;
+  companyName: string;
+  mompLicense: string;
+  taxId: string;
+  scaleDevice: string;
+  royaltyRate: string;
+  targetMargin: string;
+  usdToAfn: string;
+  saveCompanyRates: string;
+  companySaved: string;
+  quarryZones: string;
+  warehouses: string;
+  buyers: string;
+  operators: string;
+  zoneSaved: string;
+  warehouseSaved: string;
+  buyerSaved: string;
+  operatorSaved: string;
+  noZones: string;
+  noWarehouses: string;
+  noBuyers: string;
+  noOperators: string;
+  newOperatorName: string;
+  email: string;
+  role: string;
+  password: string;
+  addOperator: string;
+  phone: string;
+  newPassword: string;
+  active: string;
+  save: string;
+  englishName: string;
+  dariName: string;
+  pashtoName: string;
+  region: string;
+  regions: Record<string, string>;
+  zoneType: string;
+  zoneTypes: Record<string, string>;
+  gps: string;
+  reserves: string;
+  dailyTarget: string;
+  saveZone: string;
+  location: string;
+  warehouseLocations: Record<string, string>;
+  capacity: string;
+  saveWarehouse: string;
+  buyer: string;
+  type: string;
+  currency: string;
+  currencies: Record<string, string>;
+  creditLimit: string;
+  outstanding: string;
+  saveBuyer: string;
+  languageSection: string;
+  applicationLanguage: string;
+  languages: Record<"en" | "fa" | "ps", string>;
+  languageStorageHint: string;
+  translationsTitle: string;
+  translationsDescription: string;
+  import: string;
+  export: string;
+  resetLanguage: string;
+  saveTranslations: string;
+  searchTranslations: string;
+  searchPlaceholder: string;
+  noTranslationMatches: string;
+  translationSaveFailed: string;
+  translationImportFailed: string;
+  translationsSaved: string;
+  invalidCatalog: string;
+  invalidLanguageCatalog: string;
+  invalidTranslationKey: string;
+  unknownTranslationKey: string;
+  unknownCatalogKey: string;
+  invalidTranslationValue: string;
+  translationValueTooLong: string;
+}
+
+const SETTINGS_EN: SettingsDict = {
+  title: "Settings",
+  restrictedDescription: "Only the mine owner can change the company profile, rates, sites, buyers, and operator accounts.",
+  loading: "Loading settings…",
+  description: "Company profile, rates, quarry zones, warehouses, buyers, and operator accounts.",
+  loadFailed: "Settings could not be loaded.",
+  saveFailed: "Settings could not be saved.",
+  companyRates: "Company and rates",
+  companyName: "Company name",
+  mompLicense: "MoMP license",
+  taxId: "Tax ID",
+  scaleDevice: "Scale device",
+  royaltyRate: "Royalty AFN / MT",
+  targetMargin: "Target margin %",
+  usdToAfn: "USD to AFN",
+  saveCompanyRates: "Save company and rates",
+  companySaved: "Company settings saved.",
+  quarryZones: "Quarry zones",
+  warehouses: "Warehouses",
+  buyers: "Buyers",
+  operators: "Operators",
+  zoneSaved: "{code} saved.",
+  warehouseSaved: "{code} saved.",
+  buyerSaved: "{name} saved.",
+  operatorSaved: "Operator saved.",
+  noZones: "No quarry zones configured.",
+  noWarehouses: "No warehouses configured.",
+  noBuyers: "No buyers configured.",
+  noOperators: "No operator accounts configured.",
+  newOperatorName: "New operator name",
+  email: "Email",
+  role: "Role",
+  password: "Password",
+  addOperator: "Add operator",
+  phone: "Phone",
+  newPassword: "New password",
+  active: "Active",
+  save: "Save",
+  englishName: "English name",
+  dariName: "Dari name",
+  pashtoName: "Pashto name",
+  region: "Region",
+  regions: { Ghoryan: "Ghoryan", Kuhsan: "Kuhsan" },
+  zoneType: "Type",
+  zoneTypes: { PIT: "Pit", TUNNEL: "Tunnel", BRINE_PAN: "Brine pan" },
+  gps: "GPS",
+  reserves: "Reserves MT",
+  dailyTarget: "Daily target MT",
+  saveZone: "Save zone",
+  location: "Location",
+  warehouseLocations: {
+    ON_SITE_STOCKPILE: "On-site stockpile",
+    HERAT_CITY_DEPOT: "Herat city depot",
+    BORDER_STAGING: "Border staging",
+  },
+  capacity: "Capacity MT",
+  saveWarehouse: "Save warehouse",
+  buyer: "Buyer",
+  type: "Type",
+  currency: "Currency",
+  currencies: { AFN: "AFN", USD: "USD" },
+  creditLimit: "Credit limit",
+  outstanding: "Outstanding",
+  saveBuyer: "Save buyer",
+  languageSection: "Language and translation",
+  applicationLanguage: "Application language",
+  languages: { en: "English", fa: "Dari (دری)", ps: "Pashto (پښتو)" },
+  languageStorageHint: "The selected language is saved in this browser when storage is available.",
+  translationsTitle: "Translations",
+  translationsDescription: "Edit application text without changing source code.",
+  import: "Import",
+  export: "Export",
+  resetLanguage: "Reset {language}",
+  saveTranslations: "Save translations",
+  searchTranslations: "Search translations",
+  searchPlaceholder: "Search keys or text...",
+  noTranslationMatches: "No translation entries match this search.",
+  translationSaveFailed: "Translations could not be saved.",
+  translationImportFailed: "Translation import failed.",
+  translationsSaved: "Translations saved.",
+  invalidCatalog: "Translation catalog must be an object.",
+  invalidLanguageCatalog: "{language} translations must be an object.",
+  invalidTranslationKey: "Invalid translation key: {key}",
+  unknownTranslationKey: "Unknown {language} translation key: {key}",
+  unknownCatalogKey: "Unknown translation key: {key}",
+  invalidTranslationValue: "Translation value for {key} must be a string.",
+  translationValueTooLong: "Translation value for {key} is too long.",
+};
 
 export interface Phase2Dict {
   exportCsv: string;
@@ -287,12 +465,48 @@ export interface Phase2Dict {
     description: string;
     ppeCompliant: string;
     submitIncident: string;
+    incidentDescriptionPlaceholder: string;
+    incidentTypes: Record<HseIncident["incidentType"], string>;
+    severities: Record<HseIncident["severity"], string>;
+    salaryStatuses: Record<NonNullable<EmployeePayrollRecord["salaryStatus"]>, string>;
+    attendanceStatuses: Record<AttendanceRecord["status"], string>;
+    attendanceMethods: Record<AttendanceRecord["method"], string>;
+    syncStates: Record<SyncState, string>;
+    ppeStatuses: { compliant: string; alert: string };
+    attendanceTitle: string;
+    logCheckIn: string;
+    ppeTitle: string;
+    issuePpeKit: string;
+    emptyPayroll: string;
+    emptyIncidents: string;
+    emptyAttendance: string;
+    emptyPpe: string;
+    laborTitle: string;
+    laborName: string;
+    laborRole: string;
+    laborDailyWage: string;
+    laborDays: string;
+    laborTonBonus: string;
+    laborTazkira: string;
+    laborRoleSuggestions: Record<string, string>;
+    addLaborer: string;
+    payrollAccessRequired: string;
+    payAllUnpaid: string;
+    laborPayments: string;
+    worker: string;
+    netAfn: string;
+    status: string;
+    advanceAmount: string;
+    pay: string;
+    emptyLaborRecords: string;
   };
+  settings: SettingsDict;
 }
 
 export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
   en: {
     exportCsv: "Export CSV / Excel",
+    settings: SETTINGS_EN,
     processing: {
       title: "Processing Plant, Iodization & Warehouse Stockpiles",
       subtitle:
@@ -653,10 +867,60 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       description: "Inspection / Incident Details",
       ppeCompliant: "PPE Compliant",
       submitIncident: "Save HSE Record",
+      incidentDescriptionPlaceholder: "Describe safety inspection, PPE check, or corrective action...",
+      incidentTypes: {
+        DUST_EXCEEDANCE: "Dust / PM10 Check",
+        NEAR_MISS: "Near Miss",
+        EQUIPMENT_HAZARD: "Equipment Hazard",
+        INJURY: "Injury",
+      },
+      severities: { LOW: "Low", MEDIUM: "Medium", HIGH: "High", CRITICAL: "Critical" },
+      salaryStatuses: { PAID: "Paid", UNPAID: "Unpaid" },
+      attendanceStatuses: { PRESENT: "Present", LATE: "Late", ABSENT: "Absent" },
+      attendanceMethods: {
+        BIOMETRIC_FINGERPRINT: "Biometric fingerprint",
+        TAZKIRA_RFID: "Tazkira RFID",
+      },
+      syncStates: { SYNCED: "Synced", PENDING_SYNC: "Pending" },
+      ppeStatuses: { compliant: "OK", alert: "Alert" },
+      attendanceTitle: "Biometric / Tazkira RFID Shift Attendance",
+      logCheckIn: "Log Biometric Check-In",
+      ppeTitle: "PPE Issuance & Dust Compliance Log",
+      issuePpeKit: "Issue PPE Kit",
+      emptyPayroll: "No payroll records yet.",
+      emptyIncidents: "No HSE incidents recorded yet.",
+      emptyAttendance: "No attendance records yet.",
+      emptyPpe: "No PPE issuances recorded yet.",
+      laborTitle: "Register a laborer",
+      laborName: "Name",
+      laborRole: "Role",
+      laborDailyWage: "Daily wage AFN",
+      laborDays: "Days",
+      laborTonBonus: "Ton bonus AFN",
+      laborTazkira: "Tazkira",
+      laborRoleSuggestions: {
+        "Pit Laborer": "Pit Laborer",
+        Driver: "Driver",
+        Loader: "Loader",
+        "Plant Operator": "Plant Operator",
+        Cook: "Cook",
+        Guard: "Guard",
+      },
+      addLaborer: "Add laborer",
+      payrollAccessRequired: "Payroll access is required to register a worker.",
+      payAllUnpaid: "Pay all unpaid salaries ({count})",
+      laborPayments: "Labor and salary payments",
+      worker: "Worker",
+      netAfn: "Net AFN",
+      status: "Status",
+      advanceAmount: "Advance 2,000",
+      pay: "Pay",
+      emptyLaborRecords: "No labor records yet.",
     },
   },
   fa: {
     exportCsv: "خروجی اکسل / CSV",
+    settings: SETTINGS_EN,
     processing: {
       title: "کارخانه پروسس، آیودین‌سازی و موجودی گدام‌ها",
       subtitle:
@@ -1017,10 +1281,60 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       description: "شرح بررسی / حادثه",
       ppeCompliant: "رعایت تجهیزات ایمنی",
       submitIncident: "ذخیره گزارش ایمنی",
+      incidentDescriptionPlaceholder: "شرح بررسی ایمنی، تجهیزات محافظتی یا اقدام اصلاحی...",
+      incidentTypes: {
+        DUST_EXCEEDANCE: "بررسی گردوغبار / PM10",
+        NEAR_MISS: "حادثه نزدیک",
+        EQUIPMENT_HAZARD: "خطر تجهیزات",
+        INJURY: "آسیب",
+      },
+      severities: { LOW: "کم", MEDIUM: "متوسط", HIGH: "زیاد", CRITICAL: "بحرانی" },
+      salaryStatuses: { PAID: "پرداخت‌شده", UNPAID: "پرداخت‌نشده" },
+      attendanceStatuses: { PRESENT: "حاضر", LATE: "ناوقت", ABSENT: "غایب" },
+      attendanceMethods: {
+        BIOMETRIC_FINGERPRINT: "اثر انگشت بیومتریک",
+        TAZKIRA_RFID: "RFID تذکره",
+      },
+      syncStates: { SYNCED: "همگام‌شده", PENDING_SYNC: "در انتظار" },
+      ppeStatuses: { compliant: "موافق", alert: "هشدار" },
+      attendanceTitle: "حاضری شیفت با اثر انگشت / RFID تذکره",
+      logCheckIn: "ثبت ورود بیومتریک",
+      ppeTitle: "ثبت توزیع PPE و رعایت گردوغبار",
+      issuePpeKit: "توزیع تجهیزات ایمنی",
+      emptyPayroll: "هنوز اطلاعات معاش ثبت نشده است.",
+      emptyIncidents: "هنوز حادثه‌ای ثبت نشده است.",
+      emptyAttendance: "هنوز اطلاعات حاضری ثبت نشده است.",
+      emptyPpe: "هنوز تجهیزات ایمنی توزیع نشده است.",
+      laborTitle: "ثبت کارگر",
+      laborName: "نام",
+      laborRole: "وظیفه",
+      laborDailyWage: "مزد روزانه AFN",
+      laborDays: "روز",
+      laborTonBonus: "پاداش تناژ AFN",
+      laborTazkira: "تذکره",
+      laborRoleSuggestions: {
+        "Pit Laborer": "کارگر معدن",
+        Driver: "راننده",
+        Loader: "لودرکار",
+        "Plant Operator": "اپراتور کارخانه",
+        Cook: "آشپز",
+        Guard: "نگهبان",
+      },
+      addLaborer: "افزودن کارگر",
+      payrollAccessRequired: "برای ثبت کارگر، دسترسی معاشات لازم است.",
+      payAllUnpaid: "پرداخت تمام معاشات پرداخت‌نشده ({count})",
+      laborPayments: "پرداخت مزد و معاش",
+      worker: "کارگر",
+      netAfn: "خالص AFN",
+      status: "وضعیت",
+      advanceAmount: "مساعده ۲٬۰۰۰",
+      pay: "پرداخت",
+      emptyLaborRecords: "هنوز اطلاعات کارگران ثبت نشده است.",
     },
   },
   ps: {
     exportCsv: "د اکسل / CSV راپور",
+    settings: SETTINGS_EN,
     processing: {
       title: "د پروسس فابریکه، ایوډین کول او د ګودام زېرمې",
       subtitle:
@@ -1381,6 +1695,55 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       description: "د معاینې / پېښې جزئیات",
       ppeCompliant: "د خوندیتوب وسایل",
       submitIncident: "د خوندیتوب راپور خوندي کړئ",
+      incidentDescriptionPlaceholder: "د خوندیتوب معاینې، PPE یا اصلاحي اقدام تفصیل ولیکئ...",
+      incidentTypes: {
+        DUST_EXCEEDANCE: "د دوړو / PM10 معاینه",
+        NEAR_MISS: "نږدې پېښه",
+        EQUIPMENT_HAZARD: "د وسایلو خطر",
+        INJURY: "ټپ",
+      },
+      severities: { LOW: "ټیټ", MEDIUM: "منځنی", HIGH: "لوړ", CRITICAL: "جدي" },
+      salaryStatuses: { PAID: "ورکړل شوی", UNPAID: "نه دی ورکړل شوی" },
+      attendanceStatuses: { PRESENT: "حاضر", LATE: "ناوخته", ABSENT: "غایب" },
+      attendanceMethods: {
+        BIOMETRIC_FINGERPRINT: "بایومتریک ګوته",
+        TAZKIRA_RFID: "د تذکرې RFID",
+      },
+      syncStates: { SYNCED: "همغږی شوی", PENDING_SYNC: "په تمه" },
+      ppeStatuses: { compliant: "سم", alert: "خبرتیا" },
+      attendanceTitle: "د بایومتریک / تذکرې RFID شیفټ حاضري",
+      logCheckIn: "بایومتریک حاضري ثبت کړئ",
+      ppeTitle: "د PPE وېش او دوړو رعایت ثبت",
+      issuePpeKit: "PPE وسایل ورکړئ",
+      emptyPayroll: "د معاشونو ریکارډونه نشته.",
+      emptyIncidents: "د HSE پېښې نه دي ثبت شوې.",
+      emptyAttendance: "د حاضري ریکارډونه نشته.",
+      emptyPpe: "د PPE وېش نه دی ثبت شوی.",
+      laborTitle: "کارګر ثبت کړئ",
+      laborName: "نوم",
+      laborRole: "دنده",
+      laborDailyWage: "ورځنی مزد AFN",
+      laborDays: "ورځې",
+      laborTonBonus: "د ټن بخشش AFN",
+      laborTazkira: "تذکره",
+      laborRoleSuggestions: {
+        "Pit Laborer": "د کان کارګر",
+        Driver: "چلوونکی",
+        Loader: "لوډر چلوونکی",
+        "Plant Operator": "د فابریکې اپراتور",
+        Cook: "پخلی",
+        Guard: "ساتونکی",
+      },
+      addLaborer: "کارګر زیات کړئ",
+      payrollAccessRequired: "د کارګر د ثبت لپاره د معاشاتو اجازه اړینه ده.",
+      payAllUnpaid: "ټول نه ورکړل شوي معاشونه ورکړئ ({count})",
+      laborPayments: "د کار او معاش ورکړې",
+      worker: "کارګر",
+      netAfn: "خالص AFN",
+      status: "حالت",
+      advanceAmount: "۲٬۰۰۰ پیشکي",
+      pay: "ورکړه",
+      emptyLaborRecords: "د کارګرانو ریکارډونه نشته.",
     },
   },
 };

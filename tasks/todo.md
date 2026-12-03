@@ -156,12 +156,12 @@ This task list extends the existing web and desktop translation editors to cover
 **Description:** Catalog user-facing text in HR/HSE, audit, and the translation-settings experience.
 
 **Acceptance criteria:**
-- [ ] Scoped labels, actions, confirmations, empty states, errors, and accessibility text are catalog-backed.
-- [ ] Role restrictions and audit behavior remain intact.
-- [ ] Existing translation import, reset, and persistence behavior is preserved.
+- [x] Scoped labels, actions, confirmations, empty states, errors, and accessibility text are catalog-backed.
+- [x] Role restrictions and audit behavior remain intact.
+- [x] Existing translation import, reset, and persistence behavior is preserved.
 
 **Verification:**
-- [ ] Run focused web translation and settings-store tests.
+- [x] Run focused web translation and settings-store tests.
 
 **Dependencies:** Task 1
 
@@ -170,8 +170,8 @@ This task list extends the existing web and desktop translation editors to cover
 **Estimated scope:** Medium
 
 ### Checkpoint: Web UI
-- [ ] `node --test tests/*.test.mjs` passes.
-- [ ] `npm run lint` and `npm run build` pass from `herat-salt-erp`.
+- [x] `node --test tests/*.test.mjs` passes.
+- [x] `npm run lint` and `npm run build` pass from `herat-salt-erp`.
 - [ ] Catalog-coverage check has no unreviewed web UI literals.
 
 ## Phase 3: Windows Desktop UI Migration

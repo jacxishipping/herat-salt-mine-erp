@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { applyTranslationOverrides, flattenTranslations, validateTranslationCatalog } from "@/lib/runtime-translations";
+import { applyTranslationOverrides, flattenTranslations, formatTranslationTemplate, validateTranslationCatalog } from "@/lib/runtime-translations";
 import { TRANSLATIONS } from "@/lib/i18n";
+import type { TranslationDict } from "@/lib/i18n";
 import { PHASE2_TRANSLATIONS } from "@/lib/i18n-phase2";
+import type { Phase2Dict } from "@/lib/i18n-phase2";
 import { DATA_TABLE_LABELS } from "@/lib/data-table-labels";
 import { UI_TEXT } from "@/lib/ui-text";
 import { Lock } from "lucide-react";
@@ -30,6 +32,8 @@ interface SettingsSnapshot {
 }
 
 interface SettingsModuleProps {
+  t: TranslationDict;
+  t2: Phase2Dict;
   role: UserRole;
   lang: LangCode;
   onLanguageChange: (lang: LangCode) => void;
@@ -47,7 +51,9 @@ const ROLES: UserRole[] = [
   "HSE_COMPLIANCE_OFFICER",
 ];
 
-export function SettingsModule({ role, lang, onLanguageChange, loadSettings, saveSettings, onChanged }: SettingsModuleProps) {
+export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettings, saveSettings, onChanged }: SettingsModuleProps) {
+  const labels = t2.settings;
+  const loadFailed = labels.loadFailed;
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [company, setCompany] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [usdToAfn, setUsdToAfn] = useState(71.5);
@@ -77,11 +83,11 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
         setUsdToAfn(data.usdToAfn);
         setTranslationCatalog(data.translationCatalog || { en: {}, fa: {}, ps: {} });
       })
-      .catch(() => setError("Settings could not be loaded."));
+      .catch(() => setError(loadFailed));
     return () => {
       cancel = true;
     };
-  }, [role, loadSettings]);
+  }, [role, loadSettings, loadFailed]);
 
   async function commit(body: Record<string, unknown>, success: string) {
     if (inFlight.current) return false;
@@ -104,7 +110,7 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
       setTranslationCatalog(data.translationCatalog || { en: {}, fa: {}, ps: {} });
       return true;
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Settings could not be saved.");
+      setError(error instanceof Error ? error.message : labels.saveFailed);
       return false;
     } finally {
       inFlight.current = false;
@@ -117,121 +123,131 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
       <div className="space-y-6 anim-enter">
         <div className="surface p-10 text-center space-y-3">
           <Lock className="mx-auto h-5 w-5 text-slate-400" />
-          <h3 className="text-sm font-semibold">Settings</h3>
+          <h3 className="text-sm font-semibold">{labels.title}</h3>
           <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-            Only the mine owner can change the company profile, rates, sites, buyers, and operator accounts.
+            {labels.restrictedDescription}
           </p>
         </div>
-        <LanguagePreference lang={lang} onLanguageChange={onLanguageChange} />
+        <LanguagePreference labels={labels} lang={lang} onLanguageChange={onLanguageChange} />
       </div>
     );
   }
 
   if (!snapshot) {
-    return <div className="surface p-8 text-sm">Loading settings…</div>;
+    return <div className="surface p-8 text-sm">{labels.loading}</div>;
   }
 
   return (
     <div className="space-y-6 anim-enter">
       <div>
-        <h2 className="text-[20px] font-semibold tracking-tight">Settings</h2>
+        <h2 className="text-[20px] font-semibold tracking-tight">{labels.title}</h2>
         <p className="text-[13px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
-          Company profile, rates, quarry zones, warehouses, buyers, and operator accounts.
+          {labels.description}
         </p>
       </div>
       {message ? <p role="status" className="text-xs text-emerald-400">{message}</p> : null}
       {error ? <p role="alert" className="form-feedback form-error">{error}</p> : null}
       {busy && <p role="status">{ui.saving}</p>}
-      <LanguagePreference lang={lang} onLanguageChange={onLanguageChange} />
+      <LanguagePreference labels={labels} lang={lang} onLanguageChange={onLanguageChange} />
       <TranslationsEditor
+        labels={labels}
         catalog={translationCatalog}
-        onSave={(catalog) => commit({ section: "translations", catalog }, "Translations saved.")}
+        onSave={(catalog) => commit({ section: "translations", catalog }, t2.settings.translationsSaved)}
       />
       <fieldset disabled={busy} className="async-fields">
       <section className="surface p-4 space-y-3">
         <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
-          Company and rates
+          {labels.companyRates}
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-          <Field label="Company name" value={company.companyName} onChange={(value) => setCompany({ ...company, companyName: value })} />
-          <Field label="MoMP license" value={company.mompLicenseNo} onChange={(value) => setCompany({ ...company, mompLicenseNo: value })} />
-          <Field label="Tax ID" value={company.taxIdTin} onChange={(value) => setCompany({ ...company, taxIdTin: value })} />
-          <Field label="Scale device" value={company.scaleDeviceId} onChange={(value) => setCompany({ ...company, scaleDeviceId: value })} />
-          <Field label="Royalty AFN / MT" value={String(company.mompRoyaltyRateAfnPerMt)} onChange={(value) => setCompany({ ...company, mompRoyaltyRateAfnPerMt: Number(value) })} />
-          <Field label="Target margin %" value={String(company.defaultMarginPct)} onChange={(value) => setCompany({ ...company, defaultMarginPct: Number(value) })} />
-          <Field label="USD to AFN" value={String(usdToAfn)} onChange={(value) => setUsdToAfn(Number(value))} />
+          <Field label={labels.companyName} value={company.companyName} onChange={(value) => setCompany({ ...company, companyName: value })} />
+          <Field label={labels.mompLicense} value={company.mompLicenseNo} onChange={(value) => setCompany({ ...company, mompLicenseNo: value })} />
+          <Field label={labels.taxId} value={company.taxIdTin} onChange={(value) => setCompany({ ...company, taxIdTin: value })} />
+          <Field label={labels.scaleDevice} value={company.scaleDeviceId} onChange={(value) => setCompany({ ...company, scaleDeviceId: value })} />
+          <Field label={labels.royaltyRate} value={String(company.mompRoyaltyRateAfnPerMt)} onChange={(value) => setCompany({ ...company, mompRoyaltyRateAfnPerMt: Number(value) })} />
+          <Field label={labels.targetMargin} value={String(company.defaultMarginPct)} onChange={(value) => setCompany({ ...company, defaultMarginPct: Number(value) })} />
+          <Field label={labels.usdToAfn} value={String(usdToAfn)} onChange={(value) => setUsdToAfn(Number(value))} />
         </div>
         <button
           className="btn btn-primary"
-          onClick={() => commit({ section: "company", ...company, usdToAfn }, "Company settings saved.")}
+          onClick={() => commit({ section: "company", ...company, usdToAfn }, labels.companySaved)}
         >
-          Save company and rates
+          {labels.saveCompanyRates}
         </button>
       </section>
 
       <section className="space-y-3">
         <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
-          Quarry zones
+          {labels.quarryZones}
         </h3>
         {snapshot.zones.map((zone) => (
-          <ZoneEditor key={zone.code + JSON.stringify(zone)} zone={zone} onSave={(next) => commit({ section: "zone", ...next }, `${next.code} saved.`)} />
+          <ZoneEditor key={zone.code + JSON.stringify(zone)} labels={labels} zone={zone} onSave={(next) => commit({ section: "zone", ...next }, formatTranslationTemplate(labels.zoneSaved, { code: next.code }))} />
         ))}
+        {snapshot.zones.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noZones}</p> : null}
       </section>
 
       <section className="space-y-3">
         <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
-          Warehouses
+          {labels.warehouses}
         </h3>
         {snapshot.warehouses.map((warehouse) => (
           <WarehouseEditor
             key={warehouse.code + JSON.stringify(warehouse)}
+            labels={labels}
             warehouse={warehouse}
-            onSave={(next) => commit({ section: "warehouse", ...next }, `${next.code} saved.`)}
+            onSave={(next) => commit({ section: "warehouse", ...next }, formatTranslationTemplate(labels.warehouseSaved, { code: next.code }))}
           />
         ))}
+        {snapshot.warehouses.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noWarehouses}</p> : null}
       </section>
 
       <section className="space-y-3">
         <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
-          Buyers
+          {labels.buyers}
         </h3>
         {snapshot.customers.map((customer) => (
           <CustomerEditor
             key={customer.code + JSON.stringify(customer)}
+            labels={labels}
+            customerTypes={t2.finance.customerTypes}
             customer={customer}
-            onSave={(next) => commit({ section: "customer", ...next }, `${next.companyName} saved.`)}
+            onSave={(next) => commit({ section: "customer", ...next }, formatTranslationTemplate(labels.buyerSaved, { name: next.companyName }))}
           />
         ))}
+        {snapshot.customers.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noBuyers}</p> : null}
       </section>
 
       <section className="surface p-4 space-y-3">
         <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
-          Operators
+          {labels.operators}
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <Field label="New operator name" value={newOperator.fullName} onChange={(value) => setNewOperator({ ...newOperator, fullName: value })} />
-          <Field label="Email" value={newOperator.email} onChange={(value) => setNewOperator({ ...newOperator, email: value })} />
-          <Select label="Role" value={newOperator.role} options={ROLES} onChange={(value) => setNewOperator({ ...newOperator, role: value as UserRole })} />
-          <Field label="Password" value={newOperator.password} onChange={(value) => setNewOperator({ ...newOperator, password: value })} />
+          <Field label={labels.newOperatorName} value={newOperator.fullName} onChange={(value) => setNewOperator({ ...newOperator, fullName: value })} />
+          <Field label={labels.email} value={newOperator.email} onChange={(value) => setNewOperator({ ...newOperator, email: value })} />
+          <Select label={labels.role} value={newOperator.role} options={ROLES.map((value) => ({ value, label: t.roles[value] }))} onChange={(value) => setNewOperator({ ...newOperator, role: value as UserRole })} />
+          <Field label={labels.password} value={newOperator.password} onChange={(value) => setNewOperator({ ...newOperator, password: value })} />
           <button
             className="btn btn-primary self-end"
             onClick={async () => {
-              const saved = await commit({ section: "operator", ...newOperator }, "Operator saved.");
+              const saved = await commit({ section: "operator", ...newOperator }, labels.operatorSaved);
               if (saved) {
                 setNewOperator({ email: "", fullName: "", role: "WEIGHBRIDGE_CLERK", isActive: true, phone: "", password: "" });
               }
             }}
           >
-            Add operator
+            {labels.addOperator}
           </button>
         </div>
         {snapshot.operators.map((operator) => (
           <OperatorEditor
             key={operator.email + JSON.stringify(operator)}
+            labels={labels}
+            roles={t.roles}
             operator={operator}
-            onSave={(next) => commit({ section: "operator", ...next }, `${next.email} saved.`)}
+            onSave={(next) => commit({ section: "operator", ...next }, labels.operatorSaved)}
           />
         ))}
+        {snapshot.operators.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noOperators}</p> : null}
       </section>
       </fieldset>
     </div>
@@ -241,9 +257,11 @@ export function SettingsModule({ role, lang, onLanguageChange, loadSettings, sav
 function TranslationsEditor({
   catalog,
   onSave,
+  labels,
 }: {
   catalog: TranslationCatalog;
   onSave: (catalog: TranslationCatalog) => Promise<boolean>;
+  labels: Phase2Dict["settings"];
 }) {
   const [activeLang, setActiveLang] = useState<LangCode>("en");
   const [query, setQuery] = useState("");
@@ -277,13 +295,15 @@ function TranslationsEditor({
       const validated = validateTranslationCatalog(draft);
       for (const lang of ["en", "fa", "ps"] as const) {
         for (const key of Object.keys(validated[lang])) {
-          if (!(key in defaults[lang])) throw new Error(`Unknown ${lang} translation key: ${key}`);
+          if (!(key in defaults[lang])) {
+            throw new Error(formatTranslationTemplate(labels.unknownTranslationKey, { language: lang, key }));
+          }
         }
       }
       setError(null);
       await onSave(validated);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Translations could not be saved.");
+      setError(translationEditorError(failure, labels.translationSaveFailed, labels));
     }
   }
 
@@ -306,13 +326,15 @@ function TranslationsEditor({
       const imported = validateTranslationCatalog(JSON.parse(await file.text()));
       for (const lang of ["en", "fa", "ps"] as const) {
         for (const key of Object.keys(imported[lang])) {
-          if (!(key in defaults[lang])) throw new Error(`Unknown ${lang} translation key: ${key}`);
+          if (!(key in defaults[lang])) {
+            throw new Error(formatTranslationTemplate(labels.unknownTranslationKey, { language: lang, key }));
+          }
         }
       }
       setDraft(imported);
       setError(null);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Translation import failed.");
+      setError(translationEditorError(failure, labels.translationImportFailed, labels));
     }
   }
 
@@ -320,33 +342,33 @@ function TranslationsEditor({
     <section className="surface p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider">Translations</h3>
-          <p className="text-[11px] mt-1" style={{ color: "var(--text-secondary)" }}>Edit application text without changing source code.</p>
+          <h3 className="text-xs font-semibold uppercase tracking-wider">{labels.translationsTitle}</h3>
+          <p className="text-[11px] mt-1" style={{ color: "var(--text-secondary)" }}>{labels.translationsDescription}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <label className="btn cursor-pointer">
-            Import
+            {labels.import}
             <input className="sr-only" type="file" accept=".json,application/json" onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) void importCatalog(file);
             }} />
           </label>
-          <button type="button" className="btn" onClick={exportCatalog}>Export</button>
-          <button type="button" className="btn" onClick={resetLanguage}>Reset {activeLang.toUpperCase()}</button>
-          <button type="button" className="btn btn-primary" onClick={() => void save()}>Save translations</button>
+          <button type="button" className="btn" onClick={exportCatalog}>{labels.export}</button>
+          <button type="button" className="btn" onClick={resetLanguage}>{formatTranslationTemplate(labels.resetLanguage, { language: labels.languages[activeLang] })}</button>
+          <button type="button" className="btn btn-primary" onClick={() => void save()}>{labels.saveTranslations}</button>
         </div>
       </div>
       {error && <p role="alert" className="form-feedback form-error">{error}</p>}
       <div className="flex flex-wrap gap-2">
         {(["en", "fa", "ps"] as const).map((lang) => (
           <button key={lang} type="button" className={`chip ${activeLang === lang ? "active" : ""}`} onClick={() => setActiveLang(lang)}>
-            {lang === "en" ? "English" : lang === "fa" ? "Dari" : "Pashto"}
+            {labels.languages[lang]}
           </button>
         ))}
       </div>
       <label className="block">
-        <span className="sr-only">Search translations</span>
-        <input className="field w-full max-w-md text-xs" type="search" placeholder="Search keys or text..." value={query} onChange={(event) => setQuery(event.target.value)} />
+        <span className="sr-only">{labels.searchTranslations}</span>
+        <input className="field w-full max-w-md text-xs" type="search" aria-label={labels.searchTranslations} placeholder={labels.searchPlaceholder} value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
       <div className="max-h-[420px] overflow-auto" style={{ borderTop: "1px solid var(--border-hair)" }}>
         {rows.map(([key, defaultValue]) => (
@@ -363,38 +385,58 @@ function TranslationsEditor({
             />
           </label>
         ))}
+        {rows.length === 0 ? <p className="py-4 text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noTranslationMatches}</p> : null}
       </div>
     </section>
   );
 }
 
-function LanguagePreference({ lang, onLanguageChange }: { lang: LangCode; onLanguageChange: (lang: LangCode) => void }) {
+function translationEditorError(
+  failure: unknown,
+  fallback: string,
+  labels: Phase2Dict["settings"],
+) {
+  if (!(failure instanceof Error)) return fallback;
+  const message = failure.message;
+  if (message === "Translation catalog must be an object.") return labels.invalidCatalog;
+  const languageMatch = message.match(/^([a-z]{2}) translations must be an object\.$/);
+  if (languageMatch) return formatTranslationTemplate(labels.invalidLanguageCatalog, { language: languageMatch[1] });
+  const invalidKeyMatch = message.match(/^Invalid translation key: (.+)$/);
+  if (invalidKeyMatch) return formatTranslationTemplate(labels.invalidTranslationKey, { key: invalidKeyMatch[1] });
+  const unknownKeyMatch = message.match(/^Unknown translation key: (.+)$/);
+  if (unknownKeyMatch) return formatTranslationTemplate(labels.unknownCatalogKey, { key: unknownKeyMatch[1] });
+  const invalidValueMatch = message.match(/^Translation value for (.+) must be a string\.$/);
+  if (invalidValueMatch) return formatTranslationTemplate(labels.invalidTranslationValue, { key: invalidValueMatch[1] });
+  const longValueMatch = message.match(/^Translation value for (.+) is too long\.$/);
+  if (longValueMatch) return formatTranslationTemplate(labels.translationValueTooLong, { key: longValueMatch[1] });
+  return fallback;
+}
+
+function LanguagePreference({ labels, lang, onLanguageChange }: { labels: Phase2Dict["settings"]; lang: LangCode; onLanguageChange: (lang: LangCode) => void }) {
   return (
     <section className="surface p-4 space-y-3">
       <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-        Language and translation
+        {labels.languageSection}
       </h3>
       <label className="block space-y-1 max-w-sm">
-        <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>Application language</span>
+        <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{labels.applicationLanguage}</span>
         <select
-          aria-label="Application language"
+          aria-label={labels.applicationLanguage}
           className="field w-full text-xs"
           value={lang}
           onChange={(event) => onLanguageChange(event.target.value as LangCode)}
         >
-          <option value="en">English</option>
-          <option value="fa">Dari (دری)</option>
-          <option value="ps">Pashto (پښتو)</option>
+          {(["en", "fa", "ps"] as const).map((value) => <option key={value} value={value}>{labels.languages[value]}</option>)}
         </select>
       </label>
       <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-        The selected language is saved in this browser when storage is available.
+        {labels.languageStorageHint}
       </p>
     </section>
   );
 }
 
-function ZoneEditor({ zone, onSave }: { zone: MineZone; onSave: (zone: MineZone) => void }) {
+function ZoneEditor({ zone, onSave, labels }: { zone: MineZone; onSave: (zone: MineZone) => void; labels: Phase2Dict["settings"] }) {
   const [draft, setDraft] = useState(zone);
   return (
     <div className="surface p-4 space-y-3">
@@ -402,70 +444,70 @@ function ZoneEditor({ zone, onSave }: { zone: MineZone; onSave: (zone: MineZone)
         <span className="chip active mono text-[11px]">{draft.code}</span>
         <label className="text-xs flex items-center gap-2">
           <input type="checkbox" checked={draft.isActive} onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })} />
-          Active
+          {labels.active}
         </label>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-3">
-        <Field label="English name" value={draft.nameEn} onChange={(value) => setDraft({ ...draft, nameEn: value })} />
-        <Field label="Dari name" value={draft.nameFa} onChange={(value) => setDraft({ ...draft, nameFa: value })} />
-        <Field label="Pashto name" value={draft.namePs} onChange={(value) => setDraft({ ...draft, namePs: value })} />
-        <Select label="Region" value={draft.region} options={["Ghoryan", "Kuhsan"]} onChange={(value) => setDraft({ ...draft, region: value as MineZone["region"] })} />
-        <Select label="Type" value={draft.zoneType} options={["PIT", "TUNNEL", "BRINE_PAN"]} onChange={(value) => setDraft({ ...draft, zoneType: value as MineZone["zoneType"] })} />
-        <Field label="GPS" value={draft.gpsCoords} onChange={(value) => setDraft({ ...draft, gpsCoords: value })} />
-        <Field label="Reserves MT" value={String(draft.estimatedReservesMt)} onChange={(value) => setDraft({ ...draft, estimatedReservesMt: Number(value) })} />
-        <Field label="Daily target MT" value={String(draft.dailyTargetMt)} onChange={(value) => setDraft({ ...draft, dailyTargetMt: Number(value) })} />
+        <Field label={labels.englishName} value={draft.nameEn} onChange={(value) => setDraft({ ...draft, nameEn: value })} />
+        <Field label={labels.dariName} value={draft.nameFa} onChange={(value) => setDraft({ ...draft, nameFa: value })} />
+        <Field label={labels.pashtoName} value={draft.namePs} onChange={(value) => setDraft({ ...draft, namePs: value })} />
+        <Select label={labels.region} value={draft.region} options={Object.entries(labels.regions).map(([value, label]) => ({ value, label }))} onChange={(value) => setDraft({ ...draft, region: value as MineZone["region"] })} />
+        <Select label={labels.zoneType} value={draft.zoneType} options={Object.entries(labels.zoneTypes).map(([value, label]) => ({ value, label }))} onChange={(value) => setDraft({ ...draft, zoneType: value as MineZone["zoneType"] })} />
+        <Field label={labels.gps} value={draft.gpsCoords} onChange={(value) => setDraft({ ...draft, gpsCoords: value })} />
+        <Field label={labels.reserves} value={String(draft.estimatedReservesMt)} onChange={(value) => setDraft({ ...draft, estimatedReservesMt: Number(value) })} />
+        <Field label={labels.dailyTarget} value={String(draft.dailyTargetMt)} onChange={(value) => setDraft({ ...draft, dailyTargetMt: Number(value) })} />
       </div>
-      <button className="btn" onClick={() => onSave(draft)}>Save zone</button>
+      <button className="btn" onClick={() => onSave(draft)}>{labels.saveZone}</button>
     </div>
   );
 }
 
-function WarehouseEditor({ warehouse, onSave }: { warehouse: Warehouse; onSave: (warehouse: Warehouse) => void }) {
+function WarehouseEditor({ warehouse, onSave, labels }: { warehouse: Warehouse; onSave: (warehouse: Warehouse) => void; labels: Phase2Dict["settings"] }) {
   const [draft, setDraft] = useState(warehouse);
   return (
     <div className="surface p-4 space-y-3">
       <span className="chip active mono text-[11px]">{draft.code}</span>
       <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-3">
-        <Field label="English name" value={draft.nameEn} onChange={(value) => setDraft({ ...draft, nameEn: value })} />
-        <Field label="Dari name" value={draft.nameFa} onChange={(value) => setDraft({ ...draft, nameFa: value })} />
-        <Field label="Pashto name" value={draft.namePs} onChange={(value) => setDraft({ ...draft, namePs: value })} />
+        <Field label={labels.englishName} value={draft.nameEn} onChange={(value) => setDraft({ ...draft, nameEn: value })} />
+        <Field label={labels.dariName} value={draft.nameFa} onChange={(value) => setDraft({ ...draft, nameFa: value })} />
+        <Field label={labels.pashtoName} value={draft.namePs} onChange={(value) => setDraft({ ...draft, namePs: value })} />
         <Select
-          label="Location"
+          label={labels.location}
           value={draft.locationType}
-          options={["ON_SITE_STOCKPILE", "HERAT_CITY_DEPOT", "BORDER_STAGING"]}
+          options={Object.entries(labels.warehouseLocations).map(([value, label]) => ({ value, label }))}
           onChange={(value) => setDraft({ ...draft, locationType: value as Warehouse["locationType"] })}
         />
-        <Field label="Capacity MT" value={String(draft.capacityMt)} onChange={(value) => setDraft({ ...draft, capacityMt: Number(value) })} />
+        <Field label={labels.capacity} value={String(draft.capacityMt)} onChange={(value) => setDraft({ ...draft, capacityMt: Number(value) })} />
       </div>
-      <button className="btn" onClick={() => onSave(draft)}>Save warehouse</button>
+      <button className="btn" onClick={() => onSave(draft)}>{labels.saveWarehouse}</button>
     </div>
   );
 }
 
-function CustomerEditor({ customer, onSave }: { customer: CustomerAccount; onSave: (customer: CustomerAccount) => void }) {
+function CustomerEditor({ customer, onSave, labels, customerTypes }: { customer: CustomerAccount; onSave: (customer: CustomerAccount) => void; labels: Phase2Dict["settings"]; customerTypes: Phase2Dict["finance"]["customerTypes"] }) {
   const [draft, setDraft] = useState(customer);
   return (
     <div className="surface p-4 space-y-3">
       <span className="chip active mono text-[11px]">{draft.code}</span>
       <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        <Field label="Buyer" value={draft.companyName} onChange={(value) => setDraft({ ...draft, companyName: value })} />
-        <Field label="Phone" value={draft.phone} onChange={(value) => setDraft({ ...draft, phone: value })} />
+        <Field label={labels.buyer} value={draft.companyName} onChange={(value) => setDraft({ ...draft, companyName: value })} />
+        <Field label={labels.phone} value={draft.phone} onChange={(value) => setDraft({ ...draft, phone: value })} />
         <Select
-          label="Type"
+          label={labels.type}
           value={draft.customerType}
-          options={["WHOLESALER", "FOOD_PROCESSOR", "GOV_TENDER", "EXPORT_BUYER"]}
+          options={Object.entries(customerTypes).map(([value, label]) => ({ value, label }))}
           onChange={(value) => setDraft({ ...draft, customerType: value as CustomerAccount["customerType"] })}
         />
         <Select
-          label="Currency"
+          label={labels.currency}
           value={draft.preferredCurrency}
-          options={["AFN", "USD"]}
+          options={Object.entries(labels.currencies).map(([value, label]) => ({ value, label }))}
           onChange={(value) => setDraft({ ...draft, preferredCurrency: value as CustomerAccount["preferredCurrency"] })}
         />
-        <Field label="Credit limit" value={String(draft.creditLimitAfn)} onChange={(value) => setDraft({ ...draft, creditLimitAfn: Number(value) })} />
-        <Field label="Outstanding" value={String(draft.outstandingAfn)} onChange={(value) => setDraft({ ...draft, outstandingAfn: Number(value) })} />
+        <Field label={labels.creditLimit} value={String(draft.creditLimitAfn)} onChange={(value) => setDraft({ ...draft, creditLimitAfn: Number(value) })} />
+        <Field label={labels.outstanding} value={String(draft.outstandingAfn)} onChange={(value) => setDraft({ ...draft, outstandingAfn: Number(value) })} />
       </div>
-      <button className="btn" onClick={() => onSave(draft)}>Save buyer</button>
+      <button className="btn" onClick={() => onSave(draft)}>{labels.saveBuyer}</button>
     </div>
   );
 }
@@ -473,24 +515,28 @@ function CustomerEditor({ customer, onSave }: { customer: CustomerAccount; onSav
 function OperatorEditor({
   operator,
   onSave,
+  labels,
+  roles,
 }: {
   operator: OperatorAccount;
   onSave: (operator: OperatorAccount & { password: string }) => void;
+  labels: Phase2Dict["settings"];
+  roles: TranslationDict["roles"];
 }) {
   const [draft, setDraft] = useState({ ...operator, password: "" });
   return (
     <div className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end pt-3" style={{ borderTop: "1px solid var(--border-hair)" }}>
-      <Field label="Name" value={draft.fullName} onChange={(value) => setDraft({ ...draft, fullName: value })} />
-      <Field label="Email" value={draft.email} onChange={() => undefined} disabled />
-      <Field label="Phone" value={draft.phone} onChange={(value) => setDraft({ ...draft, phone: value })} />
-      <Select label="Role" value={draft.role} options={ROLES} onChange={(value) => setDraft({ ...draft, role: value as UserRole })} />
-      <Field label="New password" value={draft.password} onChange={(value) => setDraft({ ...draft, password: value })} />
+      <Field label={labels.newOperatorName} value={draft.fullName} onChange={(value) => setDraft({ ...draft, fullName: value })} />
+      <Field label={labels.email} value={draft.email} onChange={() => undefined} disabled />
+      <Field label={labels.phone} value={draft.phone} onChange={(value) => setDraft({ ...draft, phone: value })} />
+      <Select label={labels.role} value={draft.role} options={ROLES.map((value) => ({ value, label: roles[value] }))} onChange={(value) => setDraft({ ...draft, role: value as UserRole })} />
+      <Field label={labels.newPassword} value={draft.password} onChange={(value) => setDraft({ ...draft, password: value })} />
       <div className="flex items-center gap-3">
         <label className="text-xs flex items-center gap-2">
           <input type="checkbox" checked={draft.isActive} onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })} />
-          Active
+          {labels.active}
         </label>
-        <button className="btn" onClick={() => onSave(draft)}>Save</button>
+        <button className="btn" onClick={() => onSave(draft)}>{labels.save}</button>
       </div>
     </div>
   );
@@ -513,16 +559,17 @@ function Select({
 }: {
   label: string;
   value: string;
-  options: string[];
+  options: Array<string | { value: string; label: string }>;
   onChange: (value: string) => void;
 }) {
   return (
     <label className="block space-y-1">
       <span className="field-label">{label}</span>
       <select className="field w-full text-xs" value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => (
-          <option key={option} value={option}>{option}</option>
-        ))}
+        {options.map((option) => {
+          const item = typeof option === "string" ? { value: option, label: option } : option;
+          return <option key={item.value} value={item.value}>{item.label}</option>;
+        })}
       </select>
     </label>
   );

@@ -72,7 +72,7 @@ export function AuditLogModule({ t, role, logs }: AuditLogModuleProps) {
             <div className="pb-3 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
                 <span className="chip active mono text-[10.5px]">
-                  {entry.action}
+                  {t.audit.actions[entry.action] ?? entry.action}
                 </span>
                 <span className="mono font-semibold">{entry.recordRef}</span>
                 <span style={{ color: "var(--text-secondary)" }}>
@@ -83,12 +83,13 @@ export function AuditLogModule({ t, role, logs }: AuditLogModuleProps) {
                 className="text-[11px] mono mt-1"
                 style={{ color: "var(--text-muted)" }}
               >
-                {new Date(entry.createdAt).toLocaleString()} · {entry.tableName} ·{" "}
+                {new Date(entry.createdAt).toLocaleString()} · {t.audit.tables[entry.tableName] ?? entry.tableName} ·{" "}
                 {entry.actorName}{entry.actorRole ? ` (${t.roles[entry.actorRole]})` : ""}
               </div>
             </div>
           </div>
         ))}
+        {logs.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{t.audit.noEntries}</p> : null}
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
 import type { TranslationDict } from "@/lib/i18n";
 import type { Phase2Dict } from "@/lib/i18n-phase2";
+import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import {
   ConsumableItem,
   CustomerAccount,
@@ -70,8 +71,9 @@ export function ParityPage(props: ParityProps) {
 }
 
 export function LaborDesk({
-  records, zones = [], canPayroll, canFinance, onRun,
+  t2, records, zones = [], canPayroll, canFinance, onRun,
 }: {
+  t2: Phase2Dict;
   records: EmployeePayrollRecord[]; zones: MineZone[]; canPayroll: boolean; canFinance: boolean;
   onRun: (action: string, body: Record<string, unknown>) => Promise<void>;
 }) {
@@ -86,40 +88,40 @@ export function LaborDesk({
   const unpaid = records.filter((row) => row.salaryStatus !== "PAID");
   return (
     <section className="surface p-5 space-y-4">
-      <h3 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>Register a laborer</h3>
+      <h3 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.laborTitle}</h3>
       {canPayroll ? (
         <form onSubmit={async (event) => {
           event.preventDefault(); setBusy(true);
           try { await onRun("labor", { fullName, roleTitle, siteZone, dailyWageAfn: Number(dailyWageAfn), daysWorked: Number(daysWorked), tonBonusAfn: Number(tonBonusAfn), tazkiraNo }); setFullName(""); setTazkiraNo(""); } catch { /* shown by the shell */ } finally { setBusy(false); }
         }}>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <Field label="Name" value={fullName} onChange={setFullName} />
-            <Field label="Role" value={roleTitle} onChange={setRoleTitle} list="labor-roles" />
-            <datalist id="labor-roles">{["Pit Laborer", "Driver", "Loader", "Plant Operator", "Cook", "Guard"].map((r) => <option key={r} value={r} />)}</datalist>
-            <Select label="Zone" value={siteZone} options={zones.map((z) => z.code)} onChange={setSiteZone} />
-            <Field label="Daily wage AFN" value={dailyWageAfn} onChange={setDailyWageAfn} type="number" />
-            <Field label="Days" value={daysWorked} onChange={setDaysWorked} type="number" />
-            <Field label="Ton bonus AFN" value={tonBonusAfn} onChange={setTonBonusAfn} type="number" />
-            <Field label="Tazkira" value={tazkiraNo} onChange={setTazkiraNo} />
-            <button className="btn btn-primary self-end" disabled={busy}>Add laborer</button>
+            <Field label={t2.hrHse.laborName} value={fullName} onChange={setFullName} />
+            <Field label={t2.hrHse.laborRole} value={roleTitle} onChange={setRoleTitle} list="labor-roles" />
+            <datalist id="labor-roles">{Object.entries(t2.hrHse.laborRoleSuggestions).map(([value, label]) => <option key={value} value={value} label={label} />)}</datalist>
+            <Select label={t2.hrHse.zone} value={siteZone} options={zones.map((z) => z.code)} onChange={setSiteZone} />
+            <Field label={t2.hrHse.laborDailyWage} value={dailyWageAfn} onChange={setDailyWageAfn} type="number" />
+            <Field label={t2.hrHse.laborDays} value={daysWorked} onChange={setDaysWorked} type="number" />
+            <Field label={t2.hrHse.laborTonBonus} value={tonBonusAfn} onChange={setTonBonusAfn} type="number" />
+            <Field label={t2.hrHse.laborTazkira} value={tazkiraNo} onChange={setTazkiraNo} />
+            <button className="btn btn-primary self-end" disabled={busy}>{t2.hrHse.addLaborer}</button>
           </div>
         </form>
-      ) : <p className="text-xs" style={{ color: "var(--text-secondary)" }}>Payroll access is required to register a worker.</p>}
-      {canFinance && <button className="btn" disabled={busy || unpaid.length === 0} onClick={async () => { setBusy(true); try { await onRun("pay-all", {}); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Pay all unpaid salaries ({unpaid.length})</button>}
+      ) : <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.payrollAccessRequired}</p>}
+      {canFinance && <button className="btn" disabled={busy || unpaid.length === 0} onClick={async () => { setBusy(true); try { await onRun("pay-all", {}); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{formatTranslationTemplate(t2.hrHse.payAllUnpaid, { count: unpaid.length })}</button>}
       <div className="table-wrap">
-        <DataTable tableId="labor-payments" name="Labor and salary payments" numericColumns={[1, 2]} actionColumns={[4]} className="w-full text-xs">
-          <thead><tr><th>Worker</th><th>Days</th><th>Net AFN</th><th>Status</th><th></th></tr></thead>
+        <DataTable tableId="labor-payments" name={t2.hrHse.laborPayments} numericColumns={[1, 2]} actionColumns={[4]} className="w-full text-xs">
+          <thead><tr><th>{t2.hrHse.worker}</th><th>{t2.hrHse.laborDays}</th><th>{t2.hrHse.netAfn}</th><th>{t2.hrHse.status}</th><th></th></tr></thead>
           <tbody>{records.slice(0, 40).map((row) => (
             <tr key={row.employeeCode}>
               <td className="px-4 py-3"><span className="font-medium">{row.fullName}</span><div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{row.employeeCode}</div></td>
               <td className="px-4 py-3 mono">{row.daysWorked}</td>
               <td className="px-4 py-3 mono">{money(row.netPayableAfn)}</td>
-              <td className="px-4 py-3">{row.salaryStatus || "UNPAID"}</td>
-              <td className="px-4 py-3 text-end">{canFinance && row.salaryStatus !== "PAID" ? <span className="inline-flex gap-1.5"><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("advance", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Advance 2,000</button><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("pay-salary", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>Pay</button></span> : null}</td>
+              <td className="px-4 py-3">{t2.hrHse.salaryStatuses[row.salaryStatus || "UNPAID"]}</td>
+              <td className="px-4 py-3 text-end">{canFinance && row.salaryStatus !== "PAID" ? <span className="inline-flex gap-1.5"><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("advance", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.hrHse.advanceAmount}</button><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("pay-salary", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.hrHse.pay}</button></span> : null}</td>
             </tr>
           ))}</tbody>
         </DataTable>
-        {records.length === 0 ? <Empty /> : null}
+        {records.length === 0 ? <Empty message={t2.hrHse.emptyLaborRecords} /> : null}
       </div>
     </section>
   );
@@ -452,7 +454,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (<div className="surface p-3"><div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{label}</div><div className="mt-1 font-medium">{value}</div></div>);
 }
 
-function Empty() { return <p className="px-4 py-4 text-xs" style={{ color: "var(--text-secondary)" }}>No records yet.</p>; }
+function Empty({ message }: { message: string }) { return <p className="px-4 py-4 text-xs" style={{ color: "var(--text-secondary)" }}>{message}</p>; }
 function Locked({ message }: { message: string }) { return <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{message}</p>; }
 function accountOptions(accounts: GlAccount[]) { return accounts.map((row) => row.code); }
 function gradeLabel(grade: string, t: TranslationDict) {

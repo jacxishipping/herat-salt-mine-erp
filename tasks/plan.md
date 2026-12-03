@@ -40,12 +40,12 @@ Make all application-authored, user-visible text editable through the existing t
 - [x] Task 6: Verify editable shared data-table labels
 - [x] Task 7: Migrate web operational modules
 - [x] Task 8: Migrate web finance, sales, parity, and reports
-- [ ] Task 9: Migrate web HR/HSE, audit, and translation settings
+- [x] Task 9: Migrate web HR/HSE, audit, and translation settings
 
 ### Checkpoint: Web UI
-- [ ] Web tests, lint, and production build pass
+- [x] Web tests, lint, and production build pass
 - [ ] Web migration coverage check reports no unreviewed app-authored UI literals
-- [ ] Existing translation overrides still update visible text at runtime
+- [x] Existing translation overrides still update visible text at runtime
 
 ### Phase 3: Windows Desktop UI Migration
 - [ ] Task 10: Migrate desktop shell, navigation, login, and dashboard
