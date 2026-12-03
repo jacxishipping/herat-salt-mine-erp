@@ -106,7 +106,7 @@ export function HrHseModule({
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{inc.description}</p>
               </div>
               <div className="text-xs flex items-center gap-2 shrink-0 mono" style={{ color: "var(--text-muted)" }}>
-                <ShieldAlert className="h-3.5 w-3.5 text-emerald-400" />
+                <ShieldAlert className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
                 <span>PPE: {inc.ppeCompliant ? "OK" : "Alert"} · {new Date(inc.reportedAt).toLocaleTimeString()}</span>
               </div>
             </div>
@@ -127,7 +127,7 @@ export function HrHseModule({
             {attendanceRecords.map((a) => (
               <div key={a.id} className="py-2 flex items-center justify-between text-xs">
                 <div><span className="font-medium">{a.fullName}</span><span className="block mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>{a.employeeCode} · {a.method}</span></div>
-                <span className={a.syncState === "SYNCED" ? "text-emerald-400" : "text-amber-400"}>● {a.status} ({a.syncState})</span>
+                <span className={a.syncState === "SYNCED" ? "status-dot green" : "status-dot amber"}>● {a.status} ({a.syncState})</span>
               </div>
             ))}
           </div>

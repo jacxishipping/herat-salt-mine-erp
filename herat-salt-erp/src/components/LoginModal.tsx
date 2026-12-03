@@ -72,7 +72,7 @@ export function LoginModal({ onSuccess, onClose, canClose = true }: LoginModalPr
           style={{ borderBottom: "1px solid var(--border-hair)" }}
         >
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-indigo-400" />
+            <ShieldCheck className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
             <span id="login-dialog-title" className="text-sm font-semibold">
               JWT Operator Sign-In (RBAC)
             </span>
@@ -88,29 +88,12 @@ export function LoginModal({ onSuccess, onClose, canClose = true }: LoginModalPr
 
         <form onSubmit={submitLogin} className="space-y-3">
           <label className="block space-y-1">
-            <span className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Operator Email
-            </span>
-            <input
-              ref={emailRef}
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="field w-full mono"
-            />
+            <span className="field-label">Operator Email</span>
+            <input ref={emailRef} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="field w-full mono" />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Password
-            </span>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="field w-full mono"
-            />
+            <span className="field-label">Password</span>
+            <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="field w-full mono" />
           </label>
 
           {error && <p className="text-xs text-rose-400">{error}</p>}

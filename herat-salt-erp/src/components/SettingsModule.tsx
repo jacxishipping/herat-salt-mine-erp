@@ -311,7 +311,7 @@ function OperatorEditor({
 function Field({ label, value, onChange, disabled = false }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean }) {
   return (
     <label className="block space-y-1">
-      <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{label}</span>
+      <span className="field-label">{label}</span>
       <input className="field w-full text-xs" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
     </label>
   );
@@ -330,7 +330,7 @@ function Select({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{label}</span>
+      <span className="field-label">{label}</span>
       <select className="field w-full text-xs" value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => (
           <option key={option} value={option}>{option}</option>
