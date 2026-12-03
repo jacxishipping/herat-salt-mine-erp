@@ -6,6 +6,7 @@ import { CheckCircle2, Factory, Package, Plus, Warehouse as WarehouseIcon } from
 import { InventoryTransfer, LangCode, ProcessingBatch, SaltGrade, UserRole, Warehouse, WarehouseStockItem, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { Phase2Dict } from "@/lib/i18n-phase2";
+import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
 
@@ -72,7 +73,7 @@ export function ProcessingInventoryModule({
         </form>
       )}
 
-      <DispatchedSalt tickets={tickets} gradeLabel={(grade) => t.grades[grade]} />
+      <DispatchedSalt tickets={tickets} gradeLabel={(grade) => t.grades[grade]} text={t2.processing} mtLabel={t.common.mt} />
 
       {/* Warehouse Stockpile Cards */}
       <div className="space-y-3">
@@ -109,9 +110,9 @@ export function ProcessingInventoryModule({
 
       {/* Processing Batches Table */}
       <div className="surface overflow-hidden">
-        <div className="table-header-icon"><Factory className="h-3.5 w-3.5" /><span>Processing Plant Batches</span></div>
+        <div className="table-header-icon"><Factory className="h-3.5 w-3.5" /><span>{t2.processing.batchTableTitle}</span></div>
         <div className="table-wrap">
-          <DataTable tableId="processing-batches" name="Processing plant batches" numericColumns={[3, 4, 5, 6]} className="w-full text-start text-xs">
+          <DataTable tableId="processing-batches" name={t2.processing.batchTableTitle} numericColumns={[3, 4, 5, 6]} className="w-full text-start text-xs">
             <thead>
               <tr><th>{t2.processing.batchCode}</th><th>{t.weighbridge.saltGrade}</th><th>{t2.processing.warehouse}</th><th className="text-end">{t2.processing.intakeMt}</th><th className="text-end">{t2.processing.outputMt}</th><th className="text-end">{t2.processing.shrinkageMt}</th><th>{t2.processing.iodinePpm}</th></tr>
             </thead>
@@ -137,15 +138,15 @@ export function ProcessingInventoryModule({
 
       {/* Transfers */}
       <div className="surface p-5 space-y-4">
-        <h3 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>Inter-Warehouse Stock Transfers &amp; Moisture Shrinkage</h3>
+        <h3 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t2.processing.transferSectionTitle}</h3>
         {perms.canManageInventory && onCreateTransfer && (
           <form onSubmit={async (e) => { e.preventDefault(); await onCreateTransfer({ type: trfType, fromWarehouseCode: trfFrom, toWarehouseCode: trfType === "TRANSFER" ? trfTo : undefined, saltGrade: trfGrade, quantityMt: trfQty, reason: trfReason }); }} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
-            <select value={trfType} onChange={(e) => setTrfType(e.target.value as "TRANSFER" | "SHRINKAGE_ADJUSTMENT")} className="field"><option value="TRANSFER">Warehouse Transfer</option><option value="SHRINKAGE_ADJUSTMENT">Shrinkage / Moisture Loss</option></select>
-            <select value={trfFrom} onChange={(e) => setTrfFrom(e.target.value)} className="field mono">{warehouses.map((w) => <option key={w.code} value={w.code}>From: {w.code}</option>)}</select>
-            {trfType === "TRANSFER" ? <select value={trfTo} onChange={(e) => setTrfTo(e.target.value)} className="field mono">{warehouses.map((w) => <option key={w.code} value={w.code}>To: {w.code}</option>)}</select> : <input value={trfReason} onChange={(e) => setTrfReason(e.target.value)} className="field" placeholder="Shrinkage audit reason" />}
-            <select value={trfGrade} onChange={(e) => setTrfGrade(e.target.value as SaltGrade)} className="field">{Object.entries(t.grades).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select>
-            <input type="number" step="0.5" min={0.5} value={trfQty} onChange={(e) => setTrfQty(Number(e.target.value))} className="field mono" placeholder="MT" />
-            <button type="submit" className="btn btn-primary">Record</button>
+            <select aria-label={t2.processing.transferType} value={trfType} onChange={(e) => setTrfType(e.target.value as "TRANSFER" | "SHRINKAGE_ADJUSTMENT")} className="field"><option value="TRANSFER">{t2.processing.warehouseTransfer}</option><option value="SHRINKAGE_ADJUSTMENT">{t2.processing.shrinkageAdjustment}</option></select>
+            <select aria-label={t2.processing.transferFromWarehouse} value={trfFrom} onChange={(e) => setTrfFrom(e.target.value)} className="field mono">{warehouses.map((w) => <option key={w.code} value={w.code}>{formatTranslationTemplate(t2.processing.transferFromOption, { warehouse: w.code })}</option>)}</select>
+            {trfType === "TRANSFER" ? <select aria-label={t2.processing.transferToWarehouse} value={trfTo} onChange={(e) => setTrfTo(e.target.value)} className="field mono">{warehouses.map((w) => <option key={w.code} value={w.code}>{formatTranslationTemplate(t2.processing.transferToOption, { warehouse: w.code })}</option>)}</select> : <input aria-label={t2.processing.shrinkageReason} value={trfReason} onChange={(e) => setTrfReason(e.target.value)} className="field" placeholder={t2.processing.shrinkageReason} />}
+            <select aria-label={t.weighbridge.saltGrade} value={trfGrade} onChange={(e) => setTrfGrade(e.target.value as SaltGrade)} className="field">{Object.entries(t.grades).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select>
+            <input aria-label={t2.processing.quantityMt} type="number" step="0.5" min={0.5} value={trfQty} onChange={(e) => setTrfQty(Number(e.target.value))} className="field mono" placeholder={t.common.mt} />
+            <button type="submit" className="btn btn-primary">{t2.processing.recordTransfer}</button>
           </form>
         )}
         <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
@@ -153,7 +154,7 @@ export function ProcessingInventoryModule({
             <div key={trf.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div>
                 <span className="chip active mono text-[10.5px] me-2">{trf.transferCode}</span>
-                <span className="font-medium">{trf.type === "TRANSFER" ? `${trf.fromWarehouseCode} → ${trf.toWarehouseCode}` : `Shrinkage @ ${trf.fromWarehouseCode}`}</span>
+                <span className="font-medium">{trf.type === "TRANSFER" ? `${trf.fromWarehouseCode} → ${trf.toWarehouseCode}` : formatTranslationTemplate(t2.processing.shrinkageSummary, { warehouse: trf.fromWarehouseCode })}</span>
                 <span className="ms-2" style={{ color: "var(--text-muted)" }}>({t.grades[trf.saltGrade]}) · {trf.reason}</span>
               </div>
               <span className="mono font-semibold" style={{ color: "var(--amber)" }}>{trf.type === "TRANSFER" ? "" : "-"}{trf.quantityMt} MT</span>
@@ -165,11 +166,11 @@ export function ProcessingInventoryModule({
   );
 }
 
-function DispatchedSalt({ tickets, gradeLabel }: { tickets: WeighbridgeTicket[]; gradeLabel: (grade: WeighbridgeTicket["saltGrade"]) => string }) {
+function DispatchedSalt({ tickets, gradeLabel, text, mtLabel }: { tickets: WeighbridgeTicket[]; gradeLabel: (grade: WeighbridgeTicket["saltGrade"]) => string; text: Phase2Dict["processing"]; mtLabel: string }) {
   const rows = new Map<string, { buyer: string; grade: string; loads: number; netKg: number; valueAfn: number }>();
   for (const ticket of tickets) {
     if (ticket.status === "VOIDED") continue;
-    const buyer = ticket.counterpartyName || "Unknown buyer";
+    const buyer = ticket.counterpartyName || text.unknownBuyer;
     const key = `${buyer}|${ticket.saltGrade}`;
     const row = rows.get(key) || { buyer, grade: gradeLabel(ticket.saltGrade), loads: 0, netKg: 0, valueAfn: 0 };
     row.loads += 1; row.netKg += ticket.netWeightKg; row.valueAfn += (ticket.netWeightKg / 1000) * (ticket.unitPriceAfnPerMt || 0);
@@ -179,10 +180,10 @@ function DispatchedSalt({ tickets, gradeLabel }: { tickets: WeighbridgeTicket[];
   const totalKg = list.reduce((sum, row) => sum + row.netKg, 0);
   return (
     <div className="surface overflow-hidden">
-      <div className="table-header-icon justify-between"><span>Dispatched salt</span><span className="mono">{formatNumber(totalKg / 1000, 2)} MT</span></div>
+      <div className="table-header-icon justify-between"><span>{text.dispatchedSalt}</span><span className="mono">{formatNumber(totalKg / 1000, 2)} {mtLabel}</span></div>
       <div className="table-wrap">
-        <DataTable tableId="dispatched-salt" name="Dispatched salt" numericColumns={[2, 3, 4]} className="w-full text-start text-xs">
-          <thead><tr><th>Buyer</th><th>Grade</th><th>Loads</th><th>Net MT</th><th>Value</th></tr></thead>
+        <DataTable tableId="dispatched-salt" name={text.dispatchedSalt} numericColumns={[2, 3, 4]} className="w-full text-start text-xs">
+          <thead><tr><th>{text.buyer}</th><th>{text.grade}</th><th>{text.loads}</th><th>{text.netMt}</th><th>{text.value}</th></tr></thead>
           <tbody>{list.map((row) => <tr key={`${row.buyer}-${row.grade}`}><td className="px-4 py-2">{row.buyer}</td><td className="px-4 py-2">{row.grade}</td><td className="px-4 py-2 mono">{row.loads}</td><td className="px-4 py-2 mono">{formatNumber(row.netKg / 1000, 2)}</td><td className="px-4 py-2 mono">{formatNumber(row.valueAfn, 0)} ؋</td></tr>)}</tbody>
         </DataTable>
       </div>

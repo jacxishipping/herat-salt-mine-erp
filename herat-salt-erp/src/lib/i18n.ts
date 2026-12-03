@@ -224,6 +224,30 @@ export interface TranslationDict {
     submitLog: string;
     targetProgress: string;
     reserves: string;
+    date: string;
+    crewLeadPlaceholder: string;
+    notesPlaceholder: string;
+    zoneRequired: string;
+    saveFailed: string;
+    fleetUpdateFailed: string;
+    fleetMaintenanceTitle: string;
+    serviceIntervals: string;
+    fleetTableName: string;
+    asset: string;
+    engineHoursHeader: string;
+    nextService: string;
+    downtimeMonth: string;
+    operational: string;
+    serviceDue: string;
+    maintenance: string;
+    down: string;
+    completeService: string;
+    logBreakdown: string;
+    fleetExcavator: string;
+    fleetWheelLoader: string;
+    fleetDumpTruck: string;
+    fleetPrimaryCrusher: string;
+    fleetGenerator: string;
   };
   audit: {
     title: string;
@@ -489,6 +513,30 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       submitLog: "Save Extraction Log",
       targetProgress: "Daily Target Progress",
       reserves: "Est. Reserves",
+      date: "Date",
+      crewLeadPlaceholder: "e.g. Eng. Hamidullah",
+      notesPlaceholder: "Bench seam quality, dust check, or maintenance note...",
+      zoneRequired: "Add a mine zone before recording extraction.",
+      saveFailed: "Extraction log could not be saved.",
+      fleetUpdateFailed: "Fleet update failed.",
+      fleetMaintenanceTitle: "Fleet Preventive Maintenance",
+      serviceIntervals: "500-hr Service Intervals",
+      fleetTableName: "Fleet maintenance",
+      asset: "Asset",
+      engineHoursHeader: "Engine Hrs",
+      nextService: "Next Service",
+      downtimeMonth: "Downtime (Mo)",
+      operational: "Operational",
+      serviceDue: "Service Due",
+      maintenance: "Maintenance",
+      down: "Down",
+      completeService: "Complete Service",
+      logBreakdown: "+{hours}h Breakdown",
+      fleetExcavator: "Excavator",
+      fleetWheelLoader: "Wheel Loader",
+      fleetDumpTruck: "Dump Truck",
+      fleetPrimaryCrusher: "Primary Crusher",
+      fleetGenerator: "Site Generator",
     },
     audit: {
       title: "Immutable Security & Anti-Fraud Audit Log",
@@ -769,6 +817,30 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       submitLog: "ذخیره گزارش استخراج",
       targetProgress: "پیشرفت هدف روزانه",
       reserves: "ذخیره تخمینی",
+      date: "Date",
+      crewLeadPlaceholder: "e.g. Eng. Hamidullah",
+      notesPlaceholder: "Bench seam quality, dust check, or maintenance note...",
+      zoneRequired: "Add a mine zone before recording extraction.",
+      saveFailed: "Extraction log could not be saved.",
+      fleetUpdateFailed: "Fleet update failed.",
+      fleetMaintenanceTitle: "Fleet Preventive Maintenance",
+      serviceIntervals: "500-hr Service Intervals",
+      fleetTableName: "Fleet maintenance",
+      asset: "Asset",
+      engineHoursHeader: "Engine Hrs",
+      nextService: "Next Service",
+      downtimeMonth: "Downtime (Mo)",
+      operational: "Operational",
+      serviceDue: "Service Due",
+      maintenance: "Maintenance",
+      down: "Down",
+      completeService: "Complete Service",
+      logBreakdown: "+{hours}h Breakdown",
+      fleetExcavator: "Excavator",
+      fleetWheelLoader: "Wheel Loader",
+      fleetDumpTruck: "Dump Truck",
+      fleetPrimaryCrusher: "Primary Crusher",
+      fleetGenerator: "Site Generator",
     },
     audit: {
       title: "دفتر ثبت وقایع غیرقابل تغییر و ضدتقلب",
@@ -1049,6 +1121,30 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       submitLog: "د استخراج راپور خوندي کړئ",
       targetProgress: "د ورځني هدف پرمختګ",
       reserves: "اټکلي زېرمه",
+      date: "Date",
+      crewLeadPlaceholder: "e.g. Eng. Hamidullah",
+      notesPlaceholder: "Bench seam quality, dust check, or maintenance note...",
+      zoneRequired: "Add a mine zone before recording extraction.",
+      saveFailed: "Extraction log could not be saved.",
+      fleetUpdateFailed: "Fleet update failed.",
+      fleetMaintenanceTitle: "Fleet Preventive Maintenance",
+      serviceIntervals: "500-hr Service Intervals",
+      fleetTableName: "Fleet maintenance",
+      asset: "Asset",
+      engineHoursHeader: "Engine Hrs",
+      nextService: "Next Service",
+      downtimeMonth: "Downtime (Mo)",
+      operational: "Operational",
+      serviceDue: "Service Due",
+      maintenance: "Maintenance",
+      down: "Down",
+      completeService: "Complete Service",
+      logBreakdown: "+{hours}h Breakdown",
+      fleetExcavator: "Excavator",
+      fleetWheelLoader: "Wheel Loader",
+      fleetDumpTruck: "Dump Truck",
+      fleetPrimaryCrusher: "Primary Crusher",
+      fleetGenerator: "Site Generator",
     },
     audit: {
       title: "نه بدلیدونکی امنیتي او د درغلۍ ضد تفتیش ثبت",

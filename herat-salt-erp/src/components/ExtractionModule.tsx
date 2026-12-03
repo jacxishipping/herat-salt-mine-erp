@@ -11,6 +11,7 @@ import {
   UserRole,
 } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
+import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
 
@@ -33,12 +34,12 @@ interface ExtractionModuleProps {
 }
 
 const FLEET_ASSETS = [
-  "EXC-CAT336-02 (Excavator)",
-  "LDR-KOM950-01 (Wheel Loader)",
-  "TRK-HINO-05 (Dump Truck)",
-  "CRUSH-METSO-01 (Primary Crusher)",
-  "GEN-CAT500-01 (Site Generator)",
-];
+  { code: "EXC-CAT336-02", label: "fleetExcavator" },
+  { code: "LDR-KOM950-01", label: "fleetWheelLoader" },
+  { code: "TRK-HINO-05", label: "fleetDumpTruck" },
+  { code: "CRUSH-METSO-01", label: "fleetPrimaryCrusher" },
+  { code: "GEN-CAT500-01", label: "fleetGenerator" },
+] as const;
 
 export function ExtractionModule({
   t,
@@ -75,7 +76,7 @@ export function ExtractionModule({
     setErrorMsg(null);
     const selectedZone = zones.find((z) => z.id === zoneId) || zones[0];
     if (!selectedZone) {
-      setErrorMsg("Add a mine zone before recording extraction.");
+      setErrorMsg(t.extraction.zoneRequired);
       return;
     }
     try {
@@ -99,7 +100,7 @@ export function ExtractionModule({
       setCrewLeadName("");
       setNotes("");
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : "Extraction log could not be saved.");
+      setErrorMsg(error instanceof Error ? error.message : t.extraction.saveFailed);
     }
   }
 
@@ -114,7 +115,7 @@ export function ExtractionModule({
     try {
       await onFleetMaintenance(assetId, action, downtimeDeltaHrs, note);
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : "Fleet update failed.");
+      setErrorMsg(error instanceof Error ? error.message : t.extraction.fleetUpdateFailed);
     }
   }
 
@@ -218,7 +219,7 @@ export function ExtractionModule({
               </select>
             </label>
             <label className="block space-y-1.5">
-              <span className="field-label">Date</span>
+              <span className="field-label">{t.extraction.date}</span>
               <input type="date" required value={logDate} onChange={(e) => setLogDate(e.target.value)} className="field w-full" />
             </label>
             <label className="block space-y-1.5">
@@ -227,12 +228,14 @@ export function ExtractionModule({
             </label>
             <label className="block space-y-1.5">
               <span className="field-label">{t.extraction.crewLead}</span>
-              <input required value={crewLeadName} onChange={(e) => setCrewLeadName(e.target.value)} className="field w-full" placeholder="e.g. Eng. Hamidullah" />
+              <input required value={crewLeadName} onChange={(e) => setCrewLeadName(e.target.value)} className="field w-full" placeholder={t.extraction.crewLeadPlaceholder} />
             </label>
             <label className="block space-y-1.5">
               <span className="field-label">{t.extraction.equipment}</span>
               <select value={equipmentCode} onChange={(e) => setEquipmentCode(e.target.value)} className="field w-full">
-                {(fleetAssets.length > 0 ? fleetAssets.map((asset) => asset.assetCode) : FLEET_ASSETS).map((asset) => (<option key={asset} value={asset}>{asset}</option>))}
+                {fleetAssets.length > 0
+                  ? fleetAssets.map((asset) => (<option key={asset.assetCode} value={asset.assetCode}>{asset.assetCode}</option>))
+                  : FLEET_ASSETS.map((asset) => (<option key={asset.code} value={asset.code}>{asset.code} ({t.extraction[asset.label]})</option>))}
               </select>
             </label>
             <label className="block space-y-1.5">
@@ -250,7 +253,7 @@ export function ExtractionModule({
 
           <label className="block space-y-1.5">
             <span className="field-label">{t.extraction.notes}</span>
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} className="field w-full" placeholder="Bench seam quality, dust check, or maintenance note..." />
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} className="field w-full" placeholder={t.extraction.notesPlaceholder} />
           </label>
 
           <div
@@ -332,19 +335,19 @@ export function ExtractionModule({
       {fleetAssets.length > 0 && (
         <div className="surface overflow-hidden">
           <div className="table-header-icon justify-between">
-            <span>Fleet Preventive Maintenance</span>
-            <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>500-hr Service Intervals</span>
+            <span>{t.extraction.fleetMaintenanceTitle}</span>
+            <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{t.extraction.serviceIntervals}</span>
           </div>
           <div className="table-wrap">
-            <DataTable tableId="fleet-maintenance" name="Fleet maintenance" numericColumns={[1, 2, 3]} actionColumns={[5]} className="w-full text-start text-xs">
+            <DataTable tableId="fleet-maintenance" name={t.extraction.fleetTableName} numericColumns={[1, 2, 3]} actionColumns={[5]} className="w-full text-start text-xs">
               <thead>
                 <tr>
-                  <th>Asset</th>
-                  <th className="text-end">Engine Hrs</th>
-                  <th className="text-end">Next Service</th>
-                  <th className="text-end">Downtime (Mo)</th>
-                  <th>Status</th>
-                  <th className="text-end">Actions</th>
+                  <th>{t.extraction.asset}</th>
+                  <th className="text-end">{t.extraction.engineHoursHeader}</th>
+                  <th className="text-end">{t.extraction.nextService}</th>
+                  <th className="text-end">{t.extraction.downtimeMonth}</th>
+                  <th>{t.weighbridge.status}</th>
+                  <th className="text-end">{t.weighbridge.actions}</th>
                 </tr>
               </thead>
               <tbody>
@@ -357,7 +360,7 @@ export function ExtractionModule({
                     <td className="px-4 py-3 text-end mono">{f.engineHours}</td>
                     <td className="px-4 py-3 text-end mono">{f.nextServiceHours}</td>
                     <td className="px-4 py-3 text-end mono" style={{ color: "var(--amber)" }}>
-                      {f.downtimeHoursMonth} hrs
+                      {f.downtimeHoursMonth} {t.common.hours}
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -369,7 +372,7 @@ export function ExtractionModule({
                             : "text-rose-400"
                         }
                       >
-                        ● {f.status}
+                        ● {fleetStatusLabel(f.status, t)}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-end space-x-1.5">
@@ -386,7 +389,7 @@ export function ExtractionModule({
                             }
                             className="btn py-1 px-2 text-[11px]"
                           >
-                            Complete Service
+                            {t.extraction.completeService}
                           </button>
                           <button
                             onClick={() =>
@@ -399,7 +402,7 @@ export function ExtractionModule({
                             }
                             className="btn btn-danger py-1 px-2 text-[11px]"
                           >
-                            +2.5h Breakdown
+                            {formatTranslationTemplate(t.extraction.logBreakdown, { hours: 2.5 })}
                           </button>
                         </>
                       )}
@@ -413,4 +416,14 @@ export function ExtractionModule({
       )}
     </div>
   );
+}
+
+function fleetStatusLabel(status: FleetAsset["status"], t: TranslationDict) {
+  const labels: Record<FleetAsset["status"], string> = {
+    OPERATIONAL: t.extraction.operational,
+    SERVICE_DUE: t.extraction.serviceDue,
+    MAINTENANCE: t.extraction.maintenance,
+    DOWN: t.extraction.down,
+  };
+  return labels[status];
 }

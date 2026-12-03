@@ -120,12 +120,12 @@ This task list extends the existing web and desktop translation editors to cover
 **Description:** Catalog user-facing text in weighbridge, extraction, and processing/inventory flows, including statuses and dynamic feedback.
 
 **Acceptance criteria:**
-- [ ] All scoped labels, prompts, validation, status labels, errors, and accessibility text are catalog-backed.
-- [ ] Stored status codes and operational data remain unchanged.
-- [ ] Existing English fallback and runtime overrides work for new entries.
+- [x] All scoped labels, prompts, validation, status labels, errors, and accessibility text are catalog-backed.
+- [x] Stored status codes and operational data remain unchanged.
+- [x] Existing English fallback and runtime overrides work for new entries.
 
 **Verification:**
-- [ ] Run focused web translation and interface tests.
+- [x] Run focused web translation and interface tests.
 
 **Dependencies:** Task 1
 

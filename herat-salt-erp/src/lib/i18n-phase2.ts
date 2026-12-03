@@ -18,6 +18,26 @@ export interface Phase2Dict {
     onHandMt: string;
     iodineCompliant: string;
     iodineWarning: string;
+    batchTableTitle: string;
+    transferSectionTitle: string;
+    transferType: string;
+    warehouseTransfer: string;
+    shrinkageAdjustment: string;
+    transferFromWarehouse: string;
+    transferToWarehouse: string;
+    transferFromOption: string;
+    transferToOption: string;
+    shrinkageReason: string;
+    quantityMt: string;
+    recordTransfer: string;
+    dispatchedSalt: string;
+    unknownBuyer: string;
+    buyer: string;
+    grade: string;
+    loads: string;
+    netMt: string;
+    value: string;
+    shrinkageSummary: string;
   };
   finance: {
     title: string;
@@ -88,6 +108,26 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       onHandMt: "On-Hand (MT)",
       iodineCompliant: "Food-Grade OK",
       iodineWarning: "Industrial Only",
+      batchTableTitle: "Processing plant batches",
+      transferSectionTitle: "Inter-Warehouse Stock Transfers & Moisture Shrinkage",
+      transferType: "Transfer type",
+      warehouseTransfer: "Warehouse Transfer",
+      shrinkageAdjustment: "Shrinkage / Moisture Loss",
+      transferFromWarehouse: "Source warehouse",
+      transferToWarehouse: "Destination warehouse",
+      transferFromOption: "From: {warehouse}",
+      transferToOption: "To: {warehouse}",
+      shrinkageReason: "Shrinkage audit reason",
+      quantityMt: "Quantity (MT)",
+      recordTransfer: "Record",
+      dispatchedSalt: "Dispatched salt",
+      unknownBuyer: "Unknown buyer",
+      buyer: "Buyer",
+      grade: "Grade",
+      loads: "Loads",
+      netMt: "Net MT",
+      value: "Value",
+      shrinkageSummary: "Shrinkage @ {warehouse}",
     },
     finance: {
       title: "Sales, Multi-Currency Hawala Ledger & MoMP Royalties",
@@ -159,6 +199,26 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       onHandMt: "موجودی (تُن)",
       iodineCompliant: "تایید غذایی",
       iodineWarning: "صنعتی",
+      batchTableTitle: "Processing plant batches",
+      transferSectionTitle: "Inter-Warehouse Stock Transfers & Moisture Shrinkage",
+      transferType: "Transfer type",
+      warehouseTransfer: "Warehouse Transfer",
+      shrinkageAdjustment: "Shrinkage / Moisture Loss",
+      transferFromWarehouse: "Source warehouse",
+      transferToWarehouse: "Destination warehouse",
+      transferFromOption: "From: {warehouse}",
+      transferToOption: "To: {warehouse}",
+      shrinkageReason: "Shrinkage audit reason",
+      quantityMt: "Quantity (MT)",
+      recordTransfer: "Record",
+      dispatchedSalt: "Dispatched salt",
+      unknownBuyer: "Unknown buyer",
+      buyer: "Buyer",
+      grade: "Grade",
+      loads: "Loads",
+      netMt: "Net MT",
+      value: "Value",
+      shrinkageSummary: "Shrinkage @ {warehouse}",
     },
     finance: {
       title: "فروش، دفتر حواله دوارزی و حق‌الامتیاز وزارت معادن",
@@ -230,6 +290,26 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       onHandMt: "موجودي (ټن)",
       iodineCompliant: "خوراکي تایید",
       iodineWarning: "صنعتي",
+      batchTableTitle: "Processing plant batches",
+      transferSectionTitle: "Inter-Warehouse Stock Transfers & Moisture Shrinkage",
+      transferType: "Transfer type",
+      warehouseTransfer: "Warehouse Transfer",
+      shrinkageAdjustment: "Shrinkage / Moisture Loss",
+      transferFromWarehouse: "Source warehouse",
+      transferToWarehouse: "Destination warehouse",
+      transferFromOption: "From: {warehouse}",
+      transferToOption: "To: {warehouse}",
+      shrinkageReason: "Shrinkage audit reason",
+      quantityMt: "Quantity (MT)",
+      recordTransfer: "Record",
+      dispatchedSalt: "Dispatched salt",
+      unknownBuyer: "Unknown buyer",
+      buyer: "Buyer",
+      grade: "Grade",
+      loads: "Loads",
+      netMt: "Net MT",
+      value: "Value",
+      shrinkageSummary: "Shrinkage @ {warehouse}",
     },
     finance: {
       title: "پلور، دوه اسعاري حواله او د کانونو وزارت حق‌الامتیاز",

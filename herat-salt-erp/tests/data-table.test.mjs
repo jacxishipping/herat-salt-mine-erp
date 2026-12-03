@@ -171,3 +171,54 @@ test("clerk table columns and exports cannot expose the owner-only weighbridge v
   assert.ok(!html.includes('data-value="230"'));
   assert.ok(html.includes(TRANSLATIONS.en.weighbridge.viewWaybill));
 });
+
+test("fleet status codes render as editable catalog labels", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { ExtractionModule } = source.load("components/ExtractionModule.tsx");
+  const labels = {
+    OPERATIONAL: "Ready for use",
+    SERVICE_DUE: "Service required",
+    MAINTENANCE: "Under maintenance",
+    DOWN: "Out of service",
+  };
+  const t = {
+    ...TRANSLATIONS.en,
+    extraction: { ...TRANSLATIONS.en.extraction, operational: labels.OPERATIONAL, serviceDue: labels.SERVICE_DUE, maintenance: labels.MAINTENANCE, down: labels.DOWN },
+  };
+  const fleetAssets = Object.keys(labels).map((status, index) => ({
+    id: `asset-${index}`,
+    assetCode: `QA-ASSET-${index}`,
+    name: `Asset ${index}`,
+    category: "EXCAVATOR",
+    engineHours: 120,
+    nextServiceHours: 500,
+    status,
+    lastServiceDate: "2026-01-01",
+    downtimeHoursMonth: 0,
+  }));
+  const html = renderToStaticMarkup(React.createElement(ExtractionModule, {
+    t, lang: "en", role: "MINE_OWNER", zones: [], fleetAssets, extractionLogs: [],
+    onCreateExtraction: async () => {}, onFleetMaintenance: async () => {},
+  }));
+
+  for (const [status, label] of Object.entries(labels)) {
+    assert.ok(html.includes(label));
+    assert.ok(!html.includes(status));
+  }
+});
+
+test("inventory transfer controls expose localized accessible names", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
+  const { ProcessingInventoryModule } = source.load("components/ProcessingInventoryModule.tsx");
+  const warehouse = { id: "wh-1", code: "WH-1", nameEn: "Main", nameFa: "Main", namePs: "Main", locationType: "ON_SITE_STOCKPILE", capacityMt: 1000 };
+  const html = renderToStaticMarkup(React.createElement(ProcessingInventoryModule, {
+    t: TRANSLATIONS.en, t2: PHASE2_TRANSLATIONS.en, lang: "en", role: "MINE_OWNER",
+    warehouses: [warehouse], warehouseStock: [], tickets: [], processingBatches: [],
+    onCreateBatch: async () => {}, onCreateTransfer: async () => {},
+  }));
+
+  for (const label of ["Transfer type", "Source warehouse", "Destination warehouse", "Salt Grade / SKU", "Quantity (MT)"]) {
+    assert.ok(html.includes(`aria-label="${label}"`), `missing accessible name: ${label}`);
+  }
+});
