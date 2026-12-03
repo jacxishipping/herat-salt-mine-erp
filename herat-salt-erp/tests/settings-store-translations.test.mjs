@@ -35,3 +35,20 @@ test("reading translations without PostgreSQL reports no database catalog", asyn
 
   assert.equal(await readTranslationCatalog(), null);
 });
+
+test("saving translations rejects keys that are not in the built-in catalog", async () => {
+  const { saveTranslationSettings } = loadSources({
+    mocks: {
+      "@/lib/settings-db": {},
+      "@/lib/server-store": { erpStore: {}, persistErpStore: () => {} },
+    },
+  }).load("lib/settings-store.ts");
+
+  await assert.rejects(
+    saveTranslationSettings(
+      { id: "owner", role: "MINE_OWNER" },
+      { en: { "unknown.key": "Value" }, fa: {}, ps: {} }
+    ),
+    /Unknown translation key/
+  );
+});

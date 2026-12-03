@@ -12,7 +12,7 @@ import {
   writeZone,
   writeTranslationCatalog,
 } from "@/lib/settings-db";
-import { validateTranslationCatalog } from "@/lib/runtime-translations";
+import { BUILT_IN_TRANSLATION_KEYS, validateTranslationCatalog } from "@/lib/runtime-translations";
 import { erpStore, persistErpStore } from "@/lib/server-store";
 import {
   AppSettings,
@@ -56,7 +56,7 @@ export async function saveTranslationSettings(
   input: unknown
 ): Promise<TranslationCatalog> {
   requireOwner(actor);
-  const catalog = validateTranslationCatalog(input);
+  const catalog = validateTranslationCatalog(input, BUILT_IN_TRANSLATION_KEYS);
   erpStore.translationCatalog = catalog;
   await writeTranslationCatalog(catalog);
   persistErpStore(false);

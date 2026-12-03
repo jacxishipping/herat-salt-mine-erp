@@ -9,7 +9,7 @@ import {
   Warehouse,
   TranslationCatalog,
 } from "@/types/erp";
-import { validateTranslationCatalog } from "@/lib/runtime-translations";
+import { BUILT_IN_TRANSLATION_KEYS, validateTranslationCatalog } from "@/lib/runtime-translations";
 
 const ROLES = new Set<UserRole>([
   "MINE_OWNER",
@@ -96,7 +96,7 @@ export async function readTranslationCatalog(): Promise<TranslationCatalog | nul
 }
 
 export async function writeTranslationCatalog(catalog: TranslationCatalog): Promise<void> {
-  const validated = validateTranslationCatalog(catalog);
+  const validated = validateTranslationCatalog(catalog, BUILT_IN_TRANSLATION_KEYS);
   const pool = getPgPool();
   if (!pool) return;
   await pool.query(`

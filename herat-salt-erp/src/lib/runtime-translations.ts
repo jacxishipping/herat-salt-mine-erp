@@ -1,4 +1,8 @@
 import type { LangCode, TranslationCatalog } from "@/types/erp";
+import { DATA_TABLE_LABELS } from "@/lib/data-table-labels";
+import { TRANSLATIONS } from "@/lib/i18n";
+import { PHASE2_TRANSLATIONS } from "@/lib/i18n-phase2";
+import { UI_TEXT } from "@/lib/ui-text";
 
 export const EMPTY_TRANSLATION_CATALOG: TranslationCatalog = {
   en: {},
@@ -17,7 +21,17 @@ export function flattenTranslations(value: unknown, prefix = ""): Record<string,
   return flattened;
 }
 
-export function validateTranslationCatalog(input: unknown): TranslationCatalog {
+export const BUILT_IN_TRANSLATION_KEYS: ReadonlySet<string> = new Set([
+  ...Object.keys(flattenTranslations(TRANSLATIONS.en)),
+  ...Object.keys(flattenTranslations(PHASE2_TRANSLATIONS.en)),
+  ...Object.keys(flattenTranslations(UI_TEXT.en)),
+  ...Object.keys(flattenTranslations(DATA_TABLE_LABELS.en)),
+]);
+
+export function validateTranslationCatalog(
+  input: unknown,
+  allowedKeys?: ReadonlySet<string>
+): TranslationCatalog {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new Error("Translation catalog must be an object.");
   }
@@ -36,6 +50,9 @@ export function validateTranslationCatalog(input: unknown): TranslationCatalog {
     for (const [key, value] of Object.entries(values)) {
       if (!/^[A-Za-z0-9_.-]{1,180}$/.test(key)) {
         throw new Error(`Invalid translation key: ${key}`);
+      }
+      if (allowedKeys && !allowedKeys.has(key)) {
+        throw new Error(`Unknown translation key: ${key}`);
       }
       if (typeof value !== "string") {
         throw new Error(`Translation value for ${key} must be a string.`);
@@ -69,6 +86,17 @@ export function translate(
 ): string {
   const catalog = mergeTranslationCatalog(defaults, overrides, lang);
   return catalog[key] ?? fallback;
+}
+
+export function formatTranslationTemplate(
+  template: string,
+  values: Readonly<Record<string, string | number>> = {}
+): string {
+  return template.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (placeholder, key: string) => {
+    if (!Object.hasOwn(values, key)) return placeholder;
+    const value = values[key];
+    return value === undefined ? placeholder : String(value);
+  });
 }
 
 export function applyTranslationOverrides<T extends object>(
