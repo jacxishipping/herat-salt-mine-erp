@@ -13,6 +13,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
 using HeratSaltErp.Models;
 using HeratSaltErp.Services;
@@ -132,6 +133,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     // Navigation & Theme
     private string _activeTab = "Dashboard";
+    public DesktopNavigationOrder NavigationOrder => DesktopNavigationOrder.Normalize(_snapshot.Settings.NavigationOrder);
+
     public string ActiveTab
     {
         get => _activeTab;
@@ -1548,6 +1551,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     private void PersistAndRefresh() { _dataService.Save(_snapshot); RefreshKpis(); }
+
+    public bool SaveNavigationOrder(DesktopNavigationOrder order)
+    {
+        _snapshot.Settings.NavigationOrder = DesktopNavigationOrder.Normalize(order);
+        try
+        {
+            _dataService.SaveLocalPreferences(_snapshot);
+            return true;
+        }
+        catch (Exception exception) when (
+            exception is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            ShowToast(Strings["NavReorderSaveFailed"]);
+            return false;
+        }
+    }
 
     private void CreateSaleOrder()
     {

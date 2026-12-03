@@ -119,6 +119,8 @@
     <Style x:Key="NavRadioStyle" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="AutomationProperties.HelpText"
+                Value="{Binding DataContext.Strings[NavReorderHelp], RelativeSource={RelativeSource AncestorType={x:Type Window}}}" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Padding" Value="10,8" />
@@ -129,13 +131,19 @@
                 <ControlTemplate TargetType="RadioButton">
                     <Border x:Name="Bd"
                             Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="8"
                             Padding="{TemplateBinding Padding}">
                         <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="24" />
+                            </Grid.ColumnDefinitions>
                             <Border x:Name="ActiveBar" Width="3" Height="16" CornerRadius="2"
                                     Background="{DynamicResource AccentBrush}"
-                                    HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed" />
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    Grid.ColumnSpan="2" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed" />
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="NavIcon" FontFamily="Segoe MDL2 Assets"
                                            Text="{TemplateBinding Tag}" FontSize="13.5"
                                            Width="18" TextAlignment="Center" Margin="0,0,9,0"
@@ -143,6 +151,12 @@
                                            Foreground="{TemplateBinding Foreground}" />
                                 <ContentPresenter VerticalAlignment="Center" />
                             </StackPanel>
+                            <TextBlock x:Name="ReorderGrip" Grid.Column="1"
+                                       FontFamily="Segoe MDL2 Assets" Text="&#xE76F;" FontSize="12"
+                                       Width="24" Height="28" TextAlignment="Center"
+                                       VerticalAlignment="Center" HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource TextMutedBrush}" Cursor="SizeAll"
+                                       ToolTip="{Binding DataContext.Strings[NavReorderHelp], RelativeSource={RelativeSource AncestorType={x:Type Window}}}" />
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -156,6 +170,10 @@
                             <Setter TargetName="NavIcon" Property="Foreground" Value="{DynamicResource AccentBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource NavActiveTextBrush}" />
                             <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="1" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

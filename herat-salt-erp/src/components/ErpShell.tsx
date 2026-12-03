@@ -8,6 +8,7 @@ import {
   Building2,
   ClipboardList,
   Factory,
+  GripVertical,
   HardHat,
   Handshake,
   KeyRound,
@@ -64,6 +65,11 @@ import {
   WeighbridgeTicket,
 } from "@/types/erp";
 import { TRANSLATIONS } from "@/lib/i18n";
+import {
+  moveNavigationItem,
+  NAVIGATION_ORDER_STORAGE_KEY,
+  parseNavigationOrder,
+} from "@/lib/navigation-order.mjs";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
 import { PHASE2_TRANSLATIONS } from "@/lib/i18n-phase2";
 import {
@@ -136,6 +142,39 @@ function getLanguagePreference(): LangCode {
   }
 }
 
+let inMemoryNavigationOrderRaw: string | null | undefined;
+
+function subscribeToNavigationOrder(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener("herat-erp-navigation-order-change", onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener("herat-erp-navigation-order-change", onChange);
+  };
+}
+
+function getNavigationOrderSnapshot(): string | null {
+  if (inMemoryNavigationOrderRaw !== undefined) return inMemoryNavigationOrderRaw;
+  try {
+    return window.localStorage.getItem(NAVIGATION_ORDER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveNavigationOrderSnapshot(raw: string): boolean {
+  try {
+    window.localStorage.setItem(NAVIGATION_ORDER_STORAGE_KEY, raw);
+    inMemoryNavigationOrderRaw = undefined;
+  } catch {
+    inMemoryNavigationOrderRaw = raw;
+    window.dispatchEvent(new Event("herat-erp-navigation-order-change"));
+    return false;
+  }
+  window.dispatchEvent(new Event("herat-erp-navigation-order-change"));
+  return true;
+}
+
 async function responsePayload(response: Response, fallback: string): Promise<Record<string, unknown>> {
   const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
@@ -165,6 +204,10 @@ type ActiveTab =
   | "accounting" | "expenses" | "suppliers" | "obligations"
   | "reports" | "settings" | "hr_hse" | "audit";
 
+type NavigationSectionId = "operations" | "financeGovernance";
+type NavigationPlacement = "before" | "after";
+type NavigationOrder = Record<NavigationSectionId, ActiveTab[]>;
+
 export function ErpShell() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const lang = useSyncExternalStore(subscribeToLanguagePreference, getLanguagePreference, (): LangCode => "en");
@@ -186,6 +229,11 @@ export function ErpShell() {
   const [showLogin, setShowLogin] = useState(false);
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
+  const navigationOrderRaw = useSyncExternalStore(subscribeToNavigationOrder, getNavigationOrderSnapshot, () => null);
+  const navigationOrder = useMemo(() => parseNavigationOrder(navigationOrderRaw), [navigationOrderRaw]);
+  const [draggedNavigationItem, setDraggedNavigationItem] = useState<{ sectionId: NavigationSectionId; tab: ActiveTab } | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ sectionId: NavigationSectionId; tab: ActiveTab; placement: NavigationPlacement } | null>(null);
+  const [navigationAnnouncement, setNavigationAnnouncement] = useState("");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isOfflineSimulated, setIsOfflineSimulated] = useState(false);
   const isBrowserOnline = useSyncExternalStore(subscribeOnlineStatus, getOnlineStatus, () => true);
@@ -502,6 +550,94 @@ export function ErpShell() {
     expenses: t.nav.expenses, suppliers: t.nav.suppliers, obligations: t.nav.obligations,
     reports: t.nav.reports, settings: t.nav.settings, hr_hse: t.nav.hrHse, audit: t.nav.auditLogs,
   };
+  const navIcon: Record<ActiveTab, React.ReactNode> = {
+    dashboard: <LayoutDashboard className="h-4 w-4" />,
+    weighbridge: <Scale className="h-4 w-4" />,
+    extraction: <Mountain className="h-4 w-4" />,
+    processing: <Factory className="h-4 w-4" />,
+    finance: <Landmark className="h-4 w-4" />,
+    sales: <ClipboardList className="h-4 w-4" />,
+    customers: <Users className="h-4 w-4" />,
+    accounting: <BookOpen className="h-4 w-4" />,
+    expenses: <Receipt className="h-4 w-4" />,
+    suppliers: <Handshake className="h-4 w-4" />,
+    obligations: <Building2 className="h-4 w-4" />,
+    reports: <BarChart3 className="h-4 w-4" />,
+    settings: <Settings className="h-4 w-4" />,
+    hr_hse: <HardHat className="h-4 w-4" />,
+    audit: <ShieldCheck className="h-4 w-4" />,
+    qc: <TestTube2 className="h-4 w-4" />,
+    stores: <Package className="h-4 w-4" />,
+    exports: <Truck className="h-4 w-4" />,
+  };
+  const persistNavigationOrder = (order: NavigationOrder) => {
+    const raw = JSON.stringify(order);
+    if (!saveNavigationOrderSnapshot(raw)) showToast(t.shell.navigationOrderSaveFailed);
+  };
+  const reorderNavigationItem = (
+    sectionId: NavigationSectionId,
+    item: ActiveTab,
+    target: ActiveTab,
+    placement: NavigationPlacement,
+  ) => {
+    const nextOrder = moveNavigationItem(navigationOrder, sectionId, item, target, placement);
+    if (nextOrder === navigationOrder) return;
+
+    persistNavigationOrder(nextOrder);
+    const visibleItems = nextOrder[sectionId].filter(canAccessTab);
+    setNavigationAnnouncement(formatTranslationTemplate(t.shell.navigationItemMoved, {
+      item: navLabel[item],
+      position: visibleItems.indexOf(item) + 1,
+    }));
+  };
+  const renderNavigationSection = (sectionId: NavigationSectionId, label: string, navClassName: string) => {
+    const visibleItems = navigationOrder[sectionId].filter(canAccessTab);
+    return (
+      <React.Fragment key={sectionId}>
+        <div className="nav-section-label">{label}</div>
+        <nav className={navClassName} aria-label={label}>
+          {visibleItems.map((tab, index) => (
+            <NavBtn
+              key={tab}
+              active={activeTab === tab}
+              onClick={() => navigateTo(tab)}
+              icon={navIcon[tab]}
+              label={navLabel[tab]}
+              reorderLabel={formatTranslationTemplate(t.shell.reorderNavigationItem, { item: navLabel[tab] })}
+              tab={tab}
+              sectionId={sectionId}
+              previousTab={visibleItems[index - 1]}
+              nextTab={visibleItems[index + 1]}
+              canReorder={visibleItems.length > 1}
+              isDragging={draggedNavigationItem?.sectionId === sectionId && draggedNavigationItem.tab === tab}
+              isDropEnabled={draggedNavigationItem?.sectionId === sectionId}
+              dropIndicator={dropTarget?.sectionId === sectionId && dropTarget.tab === tab ? dropTarget.placement : undefined}
+              onDragStart={() => setDraggedNavigationItem({ sectionId, tab })}
+              onDragOver={(placement) => {
+                if (draggedNavigationItem?.tab !== tab) setDropTarget({ sectionId, tab, placement });
+              }}
+              onDrop={(placement) => {
+                const draggedItem = draggedNavigationItem;
+                if (draggedItem?.sectionId === sectionId) {
+                  reorderNavigationItem(sectionId, draggedItem.tab, tab, placement);
+                }
+                setDraggedNavigationItem(null);
+                setDropTarget(null);
+              }}
+              onDragEnd={() => {
+                setDraggedNavigationItem(null);
+                setDropTarget(null);
+              }}
+              onKeyboardMove={(direction) => {
+                const target = direction < 0 ? visibleItems[index - 1] : visibleItems[index + 1];
+                if (target) reorderNavigationItem(sectionId, tab, target, direction < 0 ? "before" : "after");
+              }}
+            />
+          ))}
+        </nav>
+      </React.Fragment>
+    );
+  };
   const activeLabel = navLabel[activeTab];
 
   return (
@@ -521,32 +657,9 @@ export function ErpShell() {
           </div>
         </div>
 
-        {/* Operations */}
-        <div className="nav-section-label">{t.shell.operations}</div>
-        <nav className="flex flex-col gap-0.5 mb-1">
-          <NavBtn active={activeTab === "dashboard"} visible={canAccessTab("dashboard")} onClick={() => navigateTo("dashboard")} icon={<LayoutDashboard className="h-4 w-4" />} label={t.nav.dashboard} />
-          <NavBtn active={activeTab === "weighbridge"} visible={canAccessTab("weighbridge")} onClick={() => navigateTo("weighbridge")} icon={<Scale className="h-4 w-4" />} label={t.nav.weighbridge} />
-          <NavBtn active={activeTab === "extraction"} visible={canAccessTab("extraction")} onClick={() => navigateTo("extraction")} icon={<Mountain className="h-4 w-4" />} label={t.nav.extraction} />
-          <NavBtn active={activeTab === "processing"} visible={canAccessTab("processing")} onClick={() => navigateTo("processing")} icon={<Factory className="h-4 w-4" />} label={t.nav.processing} />
-          <NavBtn active={activeTab === "qc"} visible={canAccessTab("qc")} onClick={() => navigateTo("qc")} icon={<TestTube2 className="h-4 w-4" />} label={t.nav.qc} />
-          <NavBtn active={activeTab === "stores"} visible={canAccessTab("stores")} onClick={() => navigateTo("stores")} icon={<Package className="h-4 w-4" />} label={t.nav.stores} />
-          <NavBtn active={activeTab === "exports"} visible={canAccessTab("exports")} onClick={() => navigateTo("exports")} icon={<Truck className="h-4 w-4" />} label={t.nav.exports} />
-        </nav>
-
-        <div className="nav-section-label">{t.shell.financeGovernance}</div>
-        <nav className="flex flex-col gap-0.5 mb-4">
-          <NavBtn active={activeTab === "finance"} visible={canAccessTab("finance")} onClick={() => navigateTo("finance")} icon={<Landmark className="h-4 w-4" />} label={t.nav.finance} />
-          <NavBtn active={activeTab === "sales"} visible={canAccessTab("sales")} onClick={() => navigateTo("sales")} icon={<ClipboardList className="h-4 w-4" />} label={t.nav.sales} />
-          <NavBtn active={activeTab === "customers"} visible={canAccessTab("customers")} onClick={() => navigateTo("customers")} icon={<Users className="h-4 w-4" />} label={t.nav.customers} />
-          <NavBtn active={activeTab === "accounting"} visible={canAccessTab("accounting")} onClick={() => navigateTo("accounting")} icon={<BookOpen className="h-4 w-4" />} label={t.nav.accounting} />
-          <NavBtn active={activeTab === "expenses"} visible={canAccessTab("expenses")} onClick={() => navigateTo("expenses")} icon={<Receipt className="h-4 w-4" />} label={t.nav.expenses} />
-          <NavBtn active={activeTab === "suppliers"} visible={canAccessTab("suppliers")} onClick={() => navigateTo("suppliers")} icon={<Handshake className="h-4 w-4" />} label={t.nav.suppliers} />
-          <NavBtn active={activeTab === "obligations"} visible={canAccessTab("obligations")} onClick={() => navigateTo("obligations")} icon={<Building2 className="h-4 w-4" />} label={t.nav.obligations} />
-          <NavBtn active={activeTab === "reports"} visible={canAccessTab("reports")} onClick={() => navigateTo("reports")} icon={<BarChart3 className="h-4 w-4" />} label={t.nav.reports} />
-          <NavBtn active={activeTab === "settings"} visible={canAccessTab("settings")} onClick={() => navigateTo("settings")} icon={<Settings className="h-4 w-4" />} label={t.nav.settings} />
-          <NavBtn active={activeTab === "hr_hse"} visible={canAccessTab("hr_hse")} onClick={() => navigateTo("hr_hse")} icon={<HardHat className="h-4 w-4" />} label={t.nav.hrHse} />
-          <NavBtn active={activeTab === "audit"} visible={canAccessTab("audit")} onClick={() => navigateTo("audit")} icon={<ShieldCheck className="h-4 w-4" />} label={t.nav.auditLogs} />
-        </nav>
+        {renderNavigationSection("operations", t.shell.operations, "flex flex-col gap-0.5 mb-1")}
+        {renderNavigationSection("financeGovernance", t.shell.financeGovernance, "flex flex-col gap-0.5 mb-4")}
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{navigationAnnouncement}</div>
 
         {/* Connection status */}
         <div className="mt-auto pt-3 space-y-3">
@@ -705,11 +818,96 @@ export function ErpShell() {
   );
 }
 
-function NavBtn({ active, onClick, icon, label, visible = true }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; visible?: boolean }) {
+function NavBtn({
+  active,
+  onClick,
+  icon,
+  label,
+  reorderLabel,
+  tab,
+  sectionId,
+  previousTab,
+  nextTab,
+  canReorder,
+  isDragging,
+  isDropEnabled,
+  dropIndicator,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+  onKeyboardMove,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+  reorderLabel: string;
+  tab: ActiveTab;
+  sectionId: NavigationSectionId;
+  previousTab?: ActiveTab;
+  nextTab?: ActiveTab;
+  canReorder: boolean;
+  isDragging: boolean;
+  isDropEnabled: boolean;
+  dropIndicator?: NavigationPlacement;
+  onDragStart: () => void;
+  onDragOver: (placement: NavigationPlacement) => void;
+  onDrop: (placement: NavigationPlacement) => void;
+  onDragEnd: () => void;
+  onKeyboardMove: (direction: -1 | 1) => void;
+}) {
+  const dropPlacement = (clientY: number, top: number, height: number): NavigationPlacement =>
+    clientY < top + height / 2 ? "before" : "after";
+
   return (
-    <button type="button" onClick={onClick} className={`nav-item ${active ? "active" : ""} ${visible ? "" : "hidden"}`} aria-current={active ? "page" : undefined}>
-      {icon}
-      <span className="truncate">{label}</span>
-    </button>
+    <div
+      className={`nav-item-row ${isDragging ? "dragging" : ""} ${dropIndicator ? `drop-${dropIndicator}` : ""}`}
+      onDragOver={(event) => {
+        if (!isDropEnabled) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        const rect = event.currentTarget.getBoundingClientRect();
+        onDragOver(dropPlacement(event.clientY, rect.top, rect.height));
+      }}
+      onDrop={(event) => {
+        if (!isDropEnabled) return;
+        event.preventDefault();
+        const rect = event.currentTarget.getBoundingClientRect();
+        onDrop(dropPlacement(event.clientY, rect.top, rect.height));
+      }}
+    >
+      <button type="button" onClick={onClick} className={`nav-item ${active ? "active" : ""}`} aria-current={active ? "page" : undefined}>
+        {icon}
+        <span className="truncate">{label}</span>
+      </button>
+      <button
+        type="button"
+        className="nav-reorder-handle"
+        draggable={canReorder}
+        disabled={!canReorder}
+        aria-label={reorderLabel}
+        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+        title={reorderLabel}
+        onKeyDown={(event) => {
+          if (!event.altKey) return;
+          if (event.key === "ArrowUp" && previousTab) {
+            event.preventDefault();
+            onKeyboardMove(-1);
+          } else if (event.key === "ArrowDown" && nextTab) {
+            event.preventDefault();
+            onKeyboardMove(1);
+          }
+        }}
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", `${sectionId}:${tab}`);
+          onDragStart();
+        }}
+        onDragEnd={onDragEnd}
+      >
+        <GripVertical className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
   );
 }

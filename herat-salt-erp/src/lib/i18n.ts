@@ -56,6 +56,9 @@ export interface TranslationDict {
   shell: {
     operations: string;
     financeGovernance: string;
+    reorderNavigationItem: string;
+    navigationItemMoved: string;
+    navigationOrderSaveFailed: string;
     operatorJwtSignIn: string;
     jwtSessionLabel: string;
     siteSyncLink: string;
@@ -335,6 +338,9 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
     shell: {
       operations: "Operations",
       financeGovernance: "Finance & Governance",
+      reorderNavigationItem: "Reorder {item}. Use Alt+Up or Alt+Down to move.",
+      navigationItemMoved: "{item} moved to position {position}.",
+      navigationOrderSaveFailed: "Your navigation order could not be saved in this browser.",
       operatorJwtSignIn: "Operator JWT Sign-In",
       jwtSessionLabel: "JWT: {name}",
       siteSyncLink: "Site Sync Link",
@@ -659,6 +665,9 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
     shell: {
       operations: "Operations",
       financeGovernance: "Finance & Governance",
+      reorderNavigationItem: "ترتیب {item} را تغییر دهید. برای جابه‌جایی از Alt+بالا یا Alt+پایین استفاده کنید.",
+      navigationItemMoved: "{item} به جایگاه {position} منتقل شد.",
+      navigationOrderSaveFailed: "ترتیب منو در این مرورگر ذخیره نشد.",
       operatorJwtSignIn: "Operator JWT Sign-In",
       jwtSessionLabel: "JWT: {name}",
       siteSyncLink: "Site Sync Link",
@@ -983,6 +992,9 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
     shell: {
       operations: "Operations",
       financeGovernance: "Finance & Governance",
+      reorderNavigationItem: "د {item} ترتیب بدل کړئ. د پورته او ښکته کولو لپاره Alt+پورته یا Alt+ښکته وکاروئ.",
+      navigationItemMoved: "{item} د {position} ځای ته ولېږدول شو.",
+      navigationOrderSaveFailed: "د مېنو ترتیب په دې براوزر کې خوندي نه شو.",
       operatorJwtSignIn: "Operator JWT Sign-In",
       jwtSessionLabel: "JWT: {name}",
       siteSyncLink: "Site Sync Link",
