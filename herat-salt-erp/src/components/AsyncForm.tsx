@@ -1,13 +1,21 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { LangCode } from "@/types/erp";
 import { UI_TEXT } from "@/lib/ui-text";
+import { applyTranslationOverrides } from "@/lib/runtime-translations";
 
 export const UiLanguage = createContext<LangCode>("en");
+export const UiTextOverrides = createContext<Record<string, string>>({});
+
+function useUiText() {
+  const lang = useContext(UiLanguage);
+  const overrides = useContext(UiTextOverrides);
+  return useMemo(() => applyTranslationOverrides(UI_TEXT[lang], overrides), [lang, overrides]);
+}
 
 export function AsyncForm({ children, onSubmit, className, ...props }: Omit<React.FormHTMLAttributes<HTMLFormElement>, "onSubmit"> & { onSubmit: (event: React.FormEvent<HTMLFormElement>) => void | Promise<void> }) {
-  const ui = UI_TEXT[useContext(UiLanguage)];
+  const ui = useUiText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<Array<{ control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement; message: string }>>([]);
@@ -64,7 +72,7 @@ export function AsyncForm({ children, onSubmit, className, ...props }: Omit<Reac
 }
 
 export function AsyncButton({ children, onClick, disabled, ...props }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & { onClick: () => unknown | Promise<unknown> }) {
-  const ui = UI_TEXT[useContext(UiLanguage)];
+  const ui = useUiText();
   const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

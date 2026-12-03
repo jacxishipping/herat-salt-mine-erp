@@ -86,6 +86,7 @@ import { isParityTab, LaborDesk, ParityPage } from "./ParityModules";
 import { HrHseModule } from "./HrHseModule";
 import { AuditLogModule } from "./AuditLogModule";
 import { LoginModal } from "./LoginModal";
+import { UiLanguage, UiTextOverrides } from "./AsyncForm";
 import { applyTranslationOverrides, formatTranslationTemplate } from "@/lib/runtime-translations";
 
 function subscribeOnlineStatus(onChange: () => void) {
@@ -226,6 +227,7 @@ export function ErpShell() {
 
   const t = applyTranslationOverrides(TRANSLATIONS[lang], translationCatalog[lang]);
   const t2 = applyTranslationOverrides(PHASE2_TRANSLATIONS[lang], translationCatalog[lang]);
+  const uiOverrides = translationCatalog[lang];
   const effectiveOnline = isBrowserOnline && !isOfflineSimulated;
 
   const authHeaders = useCallback((): Record<string, string> => {
@@ -503,6 +505,8 @@ export function ErpShell() {
   const activeLabel = navLabel[activeTab];
 
   return (
+    <UiLanguage.Provider value={lang}>
+    <UiTextOverrides.Provider value={uiOverrides}>
     <DataTableLocale.Provider value={lang}>
     <DataTableTranslationOverrides.Provider value={translationCatalog[lang]}>
     <div className="erp-shell">
@@ -696,6 +700,8 @@ export function ErpShell() {
     </div>
     </DataTableTranslationOverrides.Provider>
     </DataTableLocale.Provider>
+    </UiTextOverrides.Provider>
+    </UiLanguage.Provider>
   );
 }
 

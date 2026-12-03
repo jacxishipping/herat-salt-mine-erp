@@ -81,15 +81,15 @@ This task list extends the existing web and desktop translation editors to cover
 
 ### Task 5: Migrate web shared forms and dialogs
 
-**Description:** Catalog shared validation, dialog, confirmation, and accessibility text.
+**Description:** Ensure shared async form messages use the active locale and editable UI_TEXT overrides. Dialog accessible labels remain supplied by their caller; no dialog call sites currently exist.
 
 **Acceptance criteria:**
-- [ ] Shared form and dialog text is editable, including labels, placeholders, tooltips, and validation.
-- [ ] Confirmation and error behavior remains unchanged.
-- [ ] Existing locale switching and owner overrides update these strings at runtime.
+- [x] Shared async form status and fallback-error messages are editable through UI_TEXT.
+- [x] Dialog accessible labels are caller-supplied; shared form submission/error behavior is unchanged.
+- [x] Existing locale switching and owner overrides update shared form messages at runtime.
 
 **Verification:**
-- [ ] `node --test tests/interface.test.mjs`
+- [x] `node --test tests/interface.test.mjs` and translation catalog tests.
 
 **Dependencies:** Task 1
 

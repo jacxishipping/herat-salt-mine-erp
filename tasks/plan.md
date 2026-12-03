@@ -36,7 +36,7 @@ Make all application-authored, user-visible text editable through the existing t
 ### Phase 2: Web UI Migration
 - [x] Task 3: Migrate web shell and login text
 - [x] Task 4: Migrate web dashboard text
-- [ ] Task 5: Migrate web shared forms and dialogs
+- [x] Task 5: Migrate web shared forms and dialogs
 - [ ] Task 6: Migrate web data tables and search/filter labels
 - [ ] Task 7: Migrate web operational modules
 - [ ] Task 8: Migrate web finance, sales, parity, and reports
