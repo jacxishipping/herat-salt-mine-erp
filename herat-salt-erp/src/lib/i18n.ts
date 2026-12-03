@@ -53,6 +53,33 @@ export interface TranslationDict {
     invalidCredentials: string;
     authServiceUnavailable: string;
   };
+  shell: {
+    operations: string;
+    financeGovernance: string;
+    operatorJwtSignIn: string;
+    jwtSessionLabel: string;
+    siteSyncLink: string;
+    simulateOfflineLabel: string;
+    closeNavigation: string;
+    openNavigation: string;
+    signedOut: string;
+    signOut: string;
+    signIn: string;
+    toggleTheme: string;
+    darkTheme: string;
+    lightTheme: string;
+    refreshingMineData: string;
+    failedToFetchErpState: string;
+    couldNotRefreshErpData: string;
+    tryAgain: string;
+    signInToContinue: string;
+    approvedOperatorAccount: string;
+    openSecureSignIn: string;
+    offlineModeEnabled: string;
+    reconnectedToCentralServer: string;
+    switchedTheme: string;
+    signedInAs: string;
+  };
   roles: Record<UserRole, string>;
   kpi: {
     extractedToday: string;
@@ -208,6 +235,33 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       emailPasswordRequired: "Email and password required",
       invalidCredentials: "Invalid credentials",
       authServiceUnavailable: "Authentication service unavailable",
+    },
+    shell: {
+      operations: "Operations",
+      financeGovernance: "Finance & Governance",
+      operatorJwtSignIn: "Operator JWT Sign-In",
+      jwtSessionLabel: "JWT: {name}",
+      siteSyncLink: "Site Sync Link",
+      simulateOfflineLabel: "Simulate Offline",
+      closeNavigation: "Close navigation",
+      openNavigation: "Open navigation",
+      signedOut: "Signed out",
+      signOut: "Sign out",
+      signIn: "Sign in",
+      toggleTheme: "Toggle Light / Dark Theme",
+      darkTheme: "dark",
+      lightTheme: "light",
+      refreshingMineData: "Refreshing mine data…",
+      failedToFetchErpState: "Failed to fetch ERP state",
+      couldNotRefreshErpData: "Could not refresh ERP data.",
+      tryAgain: "Try again",
+      signInToContinue: "Sign in to continue",
+      approvedOperatorAccount: "Use an approved mine operator account to open the Ghoryan and Kuhsan ledger.",
+      openSecureSignIn: "Open secure sign-in",
+      offlineModeEnabled: "Offline Mine Mode enabled (IndexedDB queue)",
+      reconnectedToCentralServer: "Reconnected to Central Server",
+      switchedTheme: "Switched to {theme} mode",
+      signedInAs: "Signed in as {name}",
     },
     roles: {
       MINE_OWNER: "Mine Owner / MD",
@@ -391,6 +445,33 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       invalidCredentials: "Invalid credentials",
       authServiceUnavailable: "Authentication service unavailable",
     },
+    shell: {
+      operations: "Operations",
+      financeGovernance: "Finance & Governance",
+      operatorJwtSignIn: "Operator JWT Sign-In",
+      jwtSessionLabel: "JWT: {name}",
+      siteSyncLink: "Site Sync Link",
+      simulateOfflineLabel: "Simulate Offline",
+      closeNavigation: "Close navigation",
+      openNavigation: "Open navigation",
+      signedOut: "Signed out",
+      signOut: "Sign out",
+      signIn: "Sign in",
+      toggleTheme: "Toggle Light / Dark Theme",
+      darkTheme: "dark",
+      lightTheme: "light",
+      refreshingMineData: "Refreshing mine data…",
+      failedToFetchErpState: "Failed to fetch ERP state",
+      couldNotRefreshErpData: "Could not refresh ERP data.",
+      tryAgain: "Try again",
+      signInToContinue: "Sign in to continue",
+      approvedOperatorAccount: "Use an approved mine operator account to open the Ghoryan and Kuhsan ledger.",
+      openSecureSignIn: "Open secure sign-in",
+      offlineModeEnabled: "Offline Mine Mode enabled (IndexedDB queue)",
+      reconnectedToCentralServer: "Reconnected to Central Server",
+      switchedTheme: "Switched to {theme} mode",
+      signedInAs: "Signed in as {name}",
+    },
     roles: {
       MINE_OWNER: "مالک معدن / رئیس",
       SITE_OPS_MANAGER: "مدیر عملیات ساحه",
@@ -572,6 +653,33 @@ export const TRANSLATIONS: Record<LangCode, TranslationDict> = {
       emailPasswordRequired: "Email and password required",
       invalidCredentials: "Invalid credentials",
       authServiceUnavailable: "Authentication service unavailable",
+    },
+    shell: {
+      operations: "Operations",
+      financeGovernance: "Finance & Governance",
+      operatorJwtSignIn: "Operator JWT Sign-In",
+      jwtSessionLabel: "JWT: {name}",
+      siteSyncLink: "Site Sync Link",
+      simulateOfflineLabel: "Simulate Offline",
+      closeNavigation: "Close navigation",
+      openNavigation: "Open navigation",
+      signedOut: "Signed out",
+      signOut: "Sign out",
+      signIn: "Sign in",
+      toggleTheme: "Toggle Light / Dark Theme",
+      darkTheme: "dark",
+      lightTheme: "light",
+      refreshingMineData: "Refreshing mine data…",
+      failedToFetchErpState: "Failed to fetch ERP state",
+      couldNotRefreshErpData: "Could not refresh ERP data.",
+      tryAgain: "Try again",
+      signInToContinue: "Sign in to continue",
+      approvedOperatorAccount: "Use an approved mine operator account to open the Ghoryan and Kuhsan ledger.",
+      openSecureSignIn: "Open secure sign-in",
+      offlineModeEnabled: "Offline Mine Mode enabled (IndexedDB queue)",
+      reconnectedToCentralServer: "Reconnected to Central Server",
+      switchedTheme: "Switched to {theme} mode",
+      signedInAs: "Signed in as {name}",
     },
     roles: {
       MINE_OWNER: "د کان مالک / رئیس",

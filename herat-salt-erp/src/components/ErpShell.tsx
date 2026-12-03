@@ -86,7 +86,7 @@ import { isParityTab, LaborDesk, ParityPage } from "./ParityModules";
 import { HrHseModule } from "./HrHseModule";
 import { AuditLogModule } from "./AuditLogModule";
 import { LoginModal } from "./LoginModal";
-import { applyTranslationOverrides } from "@/lib/runtime-translations";
+import { applyTranslationOverrides, formatTranslationTemplate } from "@/lib/runtime-translations";
 
 function subscribeOnlineStatus(onChange: () => void) {
   window.addEventListener("online", onChange);
@@ -284,7 +284,7 @@ export function ErpShell() {
         setShowLogin(true);
         return;
       }
-      if (!res.ok) throw new Error("Failed to fetch ERP state");
+      if (!res.ok) throw new Error(t.shell.failedToFetchErpState);
       const data = await res.json();
       setUsdToAfn(data.usdToAfn); setZones(data.zones || []); setFleetAssets(data.fleetAssets || []);
       setWeeklySeries(data.weeklySeries || []); setAuditLogs(data.auditLogs || []);
@@ -308,9 +308,9 @@ export function ErpShell() {
       setAttendanceRecords([...pending.attendance, ...(data.attendanceRecords || [])]);
       setHseIncidents([...pending.hse, ...(data.hseIncidents || [])]);
     } catch (error) {
-      if (effectiveOnline) { setLoadError(error instanceof Error ? error.message : "Could not refresh ERP data."); }
+      if (effectiveOnline) { setLoadError(error instanceof Error ? error.message : t.shell.couldNotRefreshErpData); }
     } finally { setIsLoadingState(false); }
-  }, [effectiveOnline, jwtToken, role]);
+  }, [effectiveOnline, jwtToken, role, t.shell.couldNotRefreshErpData, t.shell.failedToFetchErpState]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadErpState(); }, 0);
@@ -518,7 +518,7 @@ export function ErpShell() {
         </div>
 
         {/* Operations */}
-        <div className="nav-section-label">Operations</div>
+        <div className="nav-section-label">{t.shell.operations}</div>
         <nav className="flex flex-col gap-0.5 mb-1">
           <NavBtn active={activeTab === "dashboard"} visible={canAccessTab("dashboard")} onClick={() => navigateTo("dashboard")} icon={<LayoutDashboard className="h-4 w-4" />} label={t.nav.dashboard} />
           <NavBtn active={activeTab === "weighbridge"} visible={canAccessTab("weighbridge")} onClick={() => navigateTo("weighbridge")} icon={<Scale className="h-4 w-4" />} label={t.nav.weighbridge} />
@@ -529,7 +529,7 @@ export function ErpShell() {
           <NavBtn active={activeTab === "exports"} visible={canAccessTab("exports")} onClick={() => navigateTo("exports")} icon={<Truck className="h-4 w-4" />} label={t.nav.exports} />
         </nav>
 
-        <div className="nav-section-label">Finance &amp; Governance</div>
+        <div className="nav-section-label">{t.shell.financeGovernance}</div>
         <nav className="flex flex-col gap-0.5 mb-4">
           <NavBtn active={activeTab === "finance"} visible={canAccessTab("finance")} onClick={() => navigateTo("finance")} icon={<Landmark className="h-4 w-4" />} label={t.nav.finance} />
           <NavBtn active={activeTab === "sales"} visible={canAccessTab("sales")} onClick={() => navigateTo("sales")} icon={<ClipboardList className="h-4 w-4" />} label={t.nav.sales} />
@@ -548,12 +548,12 @@ export function ErpShell() {
         <div className="mt-auto pt-3 space-y-3">
           <button onClick={() => setShowLogin(true)} className="btn w-full justify-center text-xs">
             <KeyRound className="h-3.5 w-3.5" />
-            {jwtToken ? `JWT: ${operatorLabel}` : "Operator JWT Sign-In"}
+            {jwtToken ? formatTranslationTemplate(t.shell.jwtSessionLabel, { name: operatorLabel ?? "" }) : t.shell.operatorJwtSignIn}
           </button>
 
           <div className="surface p-3 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>Site Sync Link</span>
+              <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{t.shell.siteSyncLink}</span>
               {effectiveOnline ? <span className="pulse-dot" /> : <span className="w-2 h-2 rounded-full bg-amber-400" />}
             </div>
             <div className={`text-xs font-semibold ${effectiveOnline ? "text-emerald-400" : "text-amber-400"}`}>
@@ -564,10 +564,10 @@ export function ErpShell() {
               <button
                 onClick={() => {
                   setIsOfflineSimulated((v) => !v);
-                  showToast(!isOfflineSimulated ? "Offline Mine Mode enabled (IndexedDB queue)" : "Reconnected to Central Server");
+                  showToast(!isOfflineSimulated ? t.shell.offlineModeEnabled : t.shell.reconnectedToCentralServer);
                 }}
                 className={`toggle ${isOfflineSimulated ? "on" : ""}`}
-                aria-label="Simulate Offline"
+                aria-label={t.shell.simulateOfflineLabel}
               />
             </div>
           </div>
@@ -575,7 +575,7 @@ export function ErpShell() {
       </aside>
 
       {isNavOpen && (
-        <button type="button" className="mobile-nav-scrim no-print" aria-label="Close navigation" onClick={() => setIsNavOpen(false)} />
+        <button type="button" className="mobile-nav-scrim no-print" aria-label={t.shell.closeNavigation} onClick={() => setIsNavOpen(false)} />
       )}
 
       {/* Main Area */}
@@ -585,7 +585,7 @@ export function ErpShell() {
           style={{ background: "var(--bg-main)", borderBottom: "1px solid var(--border-hair)" }}
         >
           <div className="flex items-center gap-2 text-xs min-w-0">
-            <button type="button" className="btn btn-icon mobile-menu-button" aria-label={isNavOpen ? "Close navigation" : "Open navigation"} onClick={() => setIsNavOpen((open) => !open)}>
+            <button type="button" className="btn btn-icon mobile-menu-button" aria-label={isNavOpen ? t.shell.closeNavigation : t.shell.openNavigation} onClick={() => setIsNavOpen((open) => !open)}>
               {isNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
             <span style={{ color: "var(--text-muted)" }}>{t.brandName}</span>
@@ -600,12 +600,12 @@ export function ErpShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="chip text-xs">{role ? t.roles[role] : "Signed out"}</span>
+            <span className="chip text-xs">{role ? t.roles[role] : t.shell.signedOut}</span>
             {role ? (
-              <button type="button" onClick={signOut} className="btn py-1 px-2.5 text-xs">Sign out</button>
+              <button type="button" onClick={signOut} className="btn py-1 px-2.5 text-xs">{t.shell.signOut}</button>
             ) : (
               <button type="button" onClick={() => setShowLogin(true)} className="btn btn-primary py-1 px-2.5 text-xs">
-                <KeyRound className="h-3 w-3" /> Sign in
+                <KeyRound className="h-3 w-3" /> {t.shell.signIn}
               </button>
             )}
             <div className="inline-flex p-0.5 rounded-lg gap-0.5" style={{ background: "var(--bg-input)", border: "1px solid var(--border-hair)" }}>
@@ -617,7 +617,7 @@ export function ErpShell() {
               <button onClick={() => setLang("fa")} className={`chip py-1 px-2 ${lang === "fa" ? "active" : ""}`}>دری</button>
               <button onClick={() => setLang("ps")} className={`chip py-1 px-2 ${lang === "ps" ? "active" : ""}`}>پښتو</button>
             </div>
-            <button onClick={() => { const next = theme === "dark" ? "light" : "dark"; setTheme(next); showToast(`Switched to ${next} mode`); }} className="btn btn-icon" title="Toggle Light / Dark Theme">
+            <button onClick={() => { const next = theme === "dark" ? "light" : "dark"; setTheme(next); showToast(formatTranslationTemplate(t.shell.switchedTheme, { theme: next === "dark" ? t.shell.darkTheme : t.shell.lightTheme })); }} className="btn btn-icon" title={t.shell.toggleTheme}>
               {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
           </div>
@@ -627,13 +627,13 @@ export function ErpShell() {
           {role && isLoadingState && (
             <div className="surface px-4 py-3 mb-4 flex items-center gap-2 text-xs" role="status">
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-              <span>Refreshing mine data…</span>
+              <span>{t.shell.refreshingMineData}</span>
             </div>
           )}
           {role && loadError && (
             <div className="surface px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3 text-xs border-rose-400/30" role="alert">
               <span className="text-rose-300">{loadError}</span>
-              <button type="button" className="btn btn-danger py-1 px-2.5" onClick={() => void loadErpState()}>Try again</button>
+              <button type="button" className="btn btn-danger py-1 px-2.5" onClick={() => void loadErpState()}>{t.shell.tryAgain}</button>
             </div>
           )}
           {!role ? (
@@ -641,9 +641,9 @@ export function ErpShell() {
               <div className="flex items-start gap-4">
                 <ShieldCheck className="h-6 w-6 mt-0.5 shrink-0" />
                 <div>
-                  <h1 className="font-semibold text-base">Sign in to continue</h1>
-                  <p className="mt-1" style={{ color: "var(--text-secondary)" }}>Use an approved mine operator account to open the Ghoryan and Kuhsan ledger.</p>
-                  <button type="button" className="btn btn-primary mt-4" onClick={() => setShowLogin(true)}><KeyRound className="h-3.5 w-3.5" />Open secure sign-in</button>
+                  <h1 className="font-semibold text-base">{t.shell.signInToContinue}</h1>
+                  <p className="mt-1" style={{ color: "var(--text-secondary)" }}>{t.shell.approvedOperatorAccount}</p>
+                  <button type="button" className="btn btn-primary mt-4" onClick={() => setShowLogin(true)}><KeyRound className="h-3.5 w-3.5" />{t.shell.openSecureSignIn}</button>
                 </div>
               </div>
             </div>
@@ -685,7 +685,7 @@ export function ErpShell() {
       </div>
 
       {(showLogin || !jwtToken) && (
-        <LoginModal text={t.login} canClose={Boolean(jwtToken)} onClose={() => setShowLogin(false)} onSuccess={(auth) => { persistSession(auth); showToast(`Signed in as ${auth.fullName}`); }} />
+        <LoginModal text={t.login} canClose={Boolean(jwtToken)} onClose={() => setShowLogin(false)} onSuccess={(auth) => { persistSession(auth); showToast(formatTranslationTemplate(t.shell.signedInAs, { name: auth.fullName })); }} />
       )}
 
       {toastMsg && (
