@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using HeratSaltErp.Models;
 
@@ -6,8 +9,57 @@ namespace HeratSaltErp.Services;
 
 public static class LocalizationService
 {
+    private static readonly Regex PlaceholderPattern = new(@"\{([A-Za-z][A-Za-z0-9_]*)\}", RegexOptions.Compiled);
+
     public static FlowDirection GetFlowDirection(LangCode lang) =>
         lang == LangCode.EN ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+
+    public static bool CanEditTranslationCatalog(UserRole role, bool isAuthenticated) =>
+        isAuthenticated && role == UserRole.MINE_OWNER;
+
+    public static string FormatTemplate(string template, IReadOnlyDictionary<string, string> values)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(values);
+        return PlaceholderPattern.Replace(template, match =>
+            values.TryGetValue(match.Groups[1].Value, out var value) ? value : match.Value);
+    }
+
+    public static TranslationCatalog ValidateCatalog(TranslationCatalog? catalog)
+    {
+        if (catalog is null) throw new InvalidDataException("Translation catalog is empty.");
+
+        var validated = new TranslationCatalog();
+        ValidateLanguage(catalog.En, LangCode.EN, validated.En);
+        ValidateLanguage(catalog.Fa, LangCode.FA, validated.Fa);
+        ValidateLanguage(catalog.Ps, LangCode.PS, validated.Ps);
+        return validated;
+    }
+
+    private static void ValidateLanguage(
+        Dictionary<string, string>? overrides,
+        LangCode lang,
+        Dictionary<string, string> destination)
+    {
+        if (overrides is null) throw new InvalidDataException($"{lang} translations must be an object.");
+        var defaults = GetStrings(lang);
+        foreach (var (key, value) in overrides)
+        {
+            if (!defaults.TryGetValue(key, out var defaultValue))
+                throw new InvalidDataException($"Unknown {lang} translation key: {key}");
+            if (value is null || value.Length > 2000)
+                throw new InvalidDataException($"Translation value for {key} is invalid or too long.");
+            if (!string.IsNullOrWhiteSpace(value) &&
+                !GetPlaceholders(defaultValue).SetEquals(GetPlaceholders(value)))
+                throw new InvalidDataException($"Translation value for {key} must preserve its placeholders.");
+            destination.Add(key, value);
+        }
+    }
+
+    private static HashSet<string> GetPlaceholders(string value) =>
+        PlaceholderPattern.Matches(value)
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
 
     public static Dictionary<string, string> ApplyOverrides(
         Dictionary<string, string> defaults,
@@ -47,6 +99,8 @@ public static class LocalizationService
             ["NavHrHse"] = "کارگران، معاشات و ایمنی (HSE)",
             ["NavAudit"] = "دفتر ممیزی غیرقابل تغییر",
             ["NavSettings"] = "تنظیمات و سخت‌افزار کانته",
+            ["TranslationOwnerOnly"] = "Only the mine owner can edit translation catalogs.",
+            ["TranslationCatalogInvalid"] = "Translation catalog is invalid: {reason}",
             ["Online"] = "متصل به سرور مرکزی",
             ["Offline"] = "حالت آفلاین معدن",
             ["OfflineToggle"] = "حالت آفلاین",
@@ -86,6 +140,8 @@ public static class LocalizationService
             ["NavHrHse"] = "کارګران، معاشونه او HSE",
             ["NavAudit"] = "نه بدلیدونکی تفتیش",
             ["NavSettings"] = "تنظیمات او کانته COM",
+            ["TranslationOwnerOnly"] = "Only the mine owner can edit translation catalogs.",
+            ["TranslationCatalogInvalid"] = "Translation catalog is invalid: {reason}",
             ["Online"] = "له مرکزي سرور سره وصل",
             ["Offline"] = "د کان آفلاین حالت",
             ["OfflineToggle"] = "آفلاین حالت",
@@ -125,6 +181,8 @@ public static class LocalizationService
             ["NavHrHse"] = "Labors, Salaries & HSE",
             ["NavAudit"] = "Immutable Audit Log",
             ["NavSettings"] = "Settings & Scale COM",
+            ["TranslationOwnerOnly"] = "Only the mine owner can edit translation catalogs.",
+            ["TranslationCatalogInvalid"] = "Translation catalog is invalid: {reason}",
             ["Online"] = "Cloud Connected",
             ["Offline"] = "Offline Site Mode",
             ["OfflineToggle"] = "Offline Mode",

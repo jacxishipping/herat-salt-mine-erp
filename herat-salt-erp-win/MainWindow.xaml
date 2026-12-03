@@ -1178,6 +1178,9 @@
                                         <TextBlock Text="TRANSLATIONS" Style="{StaticResource SectionHeaderStyle}" />
                                         <TextBlock Text="Search and edit English, Dari, or Pashto application text."
                                                    FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Strings[TranslationOwnerOnly]}"
+                                                   Visibility="{Binding CannotEditTranslations, Converter={StaticResource BoolToVis}}"
+                                                   FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <ComboBox ItemsSource="{Binding AllLanguages}" SelectedItem="{Binding TranslationEditLang}"
@@ -1193,7 +1196,7 @@
                                     </StackPanel>
                                 </Grid>
                                 <DataGrid ItemsSource="{Binding TranslationRows}" Style="{StaticResource SaaSDataGridStyle}"
-                                          IsReadOnly="False" MaxHeight="360">
+                                          IsReadOnly="{Binding IsTranslationEditorReadOnly}" MaxHeight="360">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="220" IsReadOnly="True" />
                                         <DataGridTextColumn Header="Built-in text" Binding="{Binding DefaultValue}" Width="*" IsReadOnly="True" />

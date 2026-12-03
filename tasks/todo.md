@@ -27,12 +27,12 @@ This task list extends the existing web and desktop translation editors to cover
 **Description:** Align desktop translation editing with the web owner-only policy and verify fallback, placeholder formatting, import/reset, active updates, and offline persistence.
 
 **Acceptance criteria:**
-- [ ] Only owners can edit/import/reset catalog values; other users can still select a language.
-- [ ] Missing locale values fall back to English, and dynamic values are inserted as text.
-- [ ] Import/reset and local persistence update the active localized strings.
+- [x] Only owners can edit/import/reset catalog values; other users can still select a language.
+- [x] Missing locale values fall back to English, and dynamic values are inserted as text.
+- [x] Import/reset and local persistence update the active localized strings.
 
 **Verification:**
-- [ ] `dotnet test herat-salt-erp-win.tests/HeratSaltErp.Tests.csproj --configuration Release`
+- [x] `dotnet test herat-salt-erp-win.tests/HeratSaltErp.Tests.csproj --configuration Release`
 
 **Dependencies:** None
 
@@ -40,8 +40,8 @@ This task list extends the existing web and desktop translation editors to cover
 **Estimated scope:** Medium
 
 ### Checkpoint: Catalog Guarantees
-- [ ] Tasks 1 and 2 focused tests pass.
-- [ ] Desktop edit controls are owner-gated; language selection remains available to other users.
+- [x] Tasks 1 and 2 focused tests pass.
+- [x] Desktop edit controls are owner-gated; language selection remains available to other users.
 
 ## Phase 2: Web UI Migration
 

@@ -217,6 +217,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanApproveVoid));
             OnPropertyChanged(nameof(CanViewAuditLogs));
             OnPropertyChanged(nameof(CannotViewAuditLogs));
+            OnPropertyChanged(nameof(CanEditTranslations));
+            OnPropertyChanged(nameof(CannotEditTranslations));
+            OnPropertyChanged(nameof(IsTranslationEditorReadOnly));
+            CommandManager.InvalidateRequerySuggested();
             RefreshKpis();
             ShowToast($"Active Role: {value}");
         }
@@ -243,6 +247,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanApproveVoid));
             OnPropertyChanged(nameof(CanViewAuditLogs));
             OnPropertyChanged(nameof(CannotViewAuditLogs));
+            OnPropertyChanged(nameof(CanEditTranslations));
+            OnPropertyChanged(nameof(CannotEditTranslations));
+            OnPropertyChanged(nameof(IsTranslationEditorReadOnly));
+            CommandManager.InvalidateRequerySuggested();
         }
     }
     public string OperatorRoleLabel => IsAuthenticated ? ActiveRole.ToString() : "Signed out";
@@ -292,6 +300,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanApproveVoid => IsAuthenticated && ActiveRole is UserRole.MINE_OWNER or UserRole.SITE_OPS_MANAGER;
     public bool CanViewAuditLogs => IsAuthenticated && ActiveRole is UserRole.MINE_OWNER or UserRole.SITE_OPS_MANAGER or UserRole.FINANCE_OFFICER;
     public bool CannotViewAuditLogs => !CanViewAuditLogs;
+    public bool CanEditTranslations => LocalizationService.CanEditTranslationCatalog(ActiveRole, IsAuthenticated);
+    public bool CannotEditTranslations => !CanEditTranslations;
+    public bool IsTranslationEditorReadOnly => !CanEditTranslations;
 
     // KPIs
     public string KpiExtractedText => $"{ExtractionLogs.Sum(x => x.RawTonnageMt):F1} MT";
@@ -791,15 +802,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         IssueConsumableCommand = new RelayCommand(p => AdjustConsumable(p as ConsumableItem, false));
         PrintExecutiveReportCommand = new RelayCommand(_ => PrintExecutiveReport());
         SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
-        ResetTranslationsCommand = new RelayCommand(_ =>
-        {
-            TranslationOverridesForEdit.Clear();
-            RefreshTranslationRows();
-            RefreshCurrentStrings();
-            ShowToast("Translation overrides reset.");
-        });
-        ImportTranslationsCommand = new RelayCommand(_ => ImportTranslations());
-        ExportTranslationsCommand = new RelayCommand(_ => ExportTranslations());
+        ResetTranslationsCommand = new RelayCommand(_ => ResetTranslations(), _ => CanEditTranslations);
+        ImportTranslationsCommand = new RelayCommand(_ => ImportTranslations(), _ => CanEditTranslations);
+        ExportTranslationsCommand = new RelayCommand(_ => ExportTranslations(), _ => CanEditTranslations);
         TestKantaPortCommand = new RelayCommand(_ => TestKantaPort());
         BackupDatabaseCommand = new RelayCommand(_ => BackupDatabase());
         AddOperatorCommand = new RelayCommand(_ => AddOperator());
@@ -1323,6 +1328,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void ImportTranslations()
     {
+        if (!CanEditTranslations) return;
         var dialog = new OpenFileDialog
         {
             Filter = "JSON translation catalog (*.json)|*.json",
@@ -1331,23 +1337,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (dialog.ShowDialog() != true) return;
         try
         {
-            var catalog = JsonSerializer.Deserialize<TranslationCatalog>(
+            var catalog = LocalizationService.ValidateCatalog(JsonSerializer.Deserialize<TranslationCatalog>(
                 File.ReadAllText(dialog.FileName),
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (catalog is null) throw new InvalidDataException("Translation catalog is empty.");
-            foreach (var (lang, overrides) in new[]
-            {
-                (LangCode.EN, catalog.En),
-                (LangCode.FA, catalog.Fa),
-                (LangCode.PS, catalog.Ps)
-            })
-            {
-                var validKeys = LocalizationService.GetStrings(lang).Keys;
-                foreach (var key in overrides.Keys)
-                {
-                    if (!validKeys.Contains(key)) throw new InvalidDataException($"Unknown {lang} translation key: {key}");
-                }
-            }
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }));
             _snapshot.Settings.TranslationCatalog = catalog;
             RefreshTranslationRows();
             RefreshCurrentStrings();
@@ -1361,6 +1353,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void ExportTranslations()
     {
+        if (!CanEditTranslations) return;
         var dialog = new SaveFileDialog
         {
             Filter = "JSON translation catalog (*.json)|*.json",
@@ -1377,6 +1370,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void OnTranslationOverrideChanged(TranslationEditorRow row, string value)
     {
+        if (!CanEditTranslations)
+        {
+            RefreshTranslationRows();
+            return;
+        }
         var overrides = TranslationOverridesForEdit;
         if (string.IsNullOrWhiteSpace(value))
             overrides.Remove(row.Key);
@@ -1385,8 +1383,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RefreshCurrentStrings();
     }
 
+    private void ResetTranslations()
+    {
+        if (!CanEditTranslations) return;
+        TranslationOverridesForEdit.Clear();
+        RefreshTranslationRows();
+        RefreshCurrentStrings();
+        ShowToast("Translation overrides reset.");
+    }
+
     private void SaveSettings()
     {
+        try
+        {
+            _snapshot.Settings.TranslationCatalog =
+                LocalizationService.ValidateCatalog(_snapshot.Settings.TranslationCatalog);
+        }
+        catch (InvalidDataException exception)
+        {
+            ShowToast(LocalizationService.FormatTemplate(
+                Strings["TranslationCatalogInvalid"],
+                new Dictionary<string, string> { ["reason"] = exception.Message }));
+            return;
+        }
+
         _snapshot.Settings.CompanyName = SettingsCompanyName.Trim();
         _snapshot.Settings.MompLicenseNo = SettingsMompLicense.Trim();
         _snapshot.Settings.TaxIdTin = SettingsTaxIdTin.Trim();

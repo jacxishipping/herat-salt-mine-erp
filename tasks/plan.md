@@ -26,12 +26,12 @@ Make all application-authored, user-visible text editable through the existing t
 
 ### Phase 1: Catalog Guarantees
 - [x] Task 1: Define web catalog completeness and safe message formatting
-- [ ] Task 2: Complete desktop catalog controls and owner-only editing
+- [x] Task 2: Complete desktop catalog controls and owner-only editing
 
 ### Checkpoint: Catalog Guarantees
-- [ ] Focused web and desktop tests pass
-- [ ] Placeholder values are rendered safely and missing locale entries use English fallback
-- [ ] Desktop editor access is restricted to owners while language selection remains available
+- [x] Focused web and desktop tests pass
+- [x] Placeholder values are rendered safely and missing locale entries use English fallback
+- [x] Desktop editor access is restricted to owners while language selection remains available
 
 ### Phase 2: Web UI Migration
 - [ ] Task 3: Migrate web shell and login text
