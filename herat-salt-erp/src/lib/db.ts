@@ -185,6 +185,8 @@ export async function persistWeighbridgeTicketPg(params: {
   unitPriceAfnPerMt?: number;
   lockedUsdToAfn?: number;
   status?: string;
+  voidReason?: string;
+  voidApproverEmail?: string;
 }): Promise<void> {
   const pool = getPgPool();
   if (!pool) return;
@@ -199,56 +201,95 @@ export async function persistWeighbridgeTicketPg(params: {
     }
     zoneId = zone.rows[0].id as string;
   }
-  await pool.query(
-    `INSERT INTO weighbridge_tickets (
-      client_sync_id, ticket_number, direction, status, truck_plate, driver_name,
-      driver_tazkira, salt_grade, destination_type, destination_detail,
-      gross_weight_kg, tare_weight_kg, scale_device_id, qr_payload_hash,
-      weigh_in_at, weigh_out_at, operator_id, offline_created_at, zone_id,
-      counterparty_name, payment_method, hawala_ref, unit_price_afn_per_mt, locked_usd_to_afn
-    ) VALUES (
-      $1,$2,$3,COALESCE($18,'ACTIVE')::ticket_status,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15,$16,$17,
-      $19,$20::payment_method,$21,$22,$23
-    )
-    ON CONFLICT (client_sync_id) DO UPDATE SET
-      status = CASE
-        WHEN weighbridge_tickets.status = 'VOIDED' THEN 'VOIDED'::ticket_status
-        WHEN weighbridge_tickets.status = 'VOID_PENDING' AND EXCLUDED.status = 'ACTIVE' THEN weighbridge_tickets.status
-        ELSE EXCLUDED.status
-      END,
-      counterparty_name = COALESCE(EXCLUDED.counterparty_name, weighbridge_tickets.counterparty_name),
-      payment_method = COALESCE(EXCLUDED.payment_method, weighbridge_tickets.payment_method),
-      hawala_ref = COALESCE(EXCLUDED.hawala_ref, weighbridge_tickets.hawala_ref),
-      unit_price_afn_per_mt = COALESCE(EXCLUDED.unit_price_afn_per_mt, weighbridge_tickets.unit_price_afn_per_mt),
-      locked_usd_to_afn = COALESCE(EXCLUDED.locked_usd_to_afn, weighbridge_tickets.locked_usd_to_afn),
-      qr_payload_hash = CASE WHEN length(EXCLUDED.qr_payload_hash) = 64 THEN EXCLUDED.qr_payload_hash ELSE weighbridge_tickets.qr_payload_hash END,
-      destination_detail = COALESCE(NULLIF(EXCLUDED.destination_detail, ''), weighbridge_tickets.destination_detail)`,
-    [
-      params.clientSyncId,
-      params.ticketNumber,
-      params.direction,
-      params.truckPlate,
-      params.driverName,
-      params.driverTazkira,
-      params.saltGrade,
-      params.destinationType,
-      params.destinationDetail,
-      params.grossWeightKg,
-      params.tareWeightKg,
-      params.scaleDeviceId,
-      params.qrPayloadHash,
-      params.weighOutAt,
-      operatorId,
-      params.offlineCreatedAt,
-      zoneId,
-      params.status || "ACTIVE",
-      params.counterpartyName || null,
-      params.paymentMethod || null,
-      params.hawalaRef || null,
-      params.unitPriceAfnPerMt || null,
-      params.lockedUsdToAfn || null,
-    ]
-  );
+
+  const targetStatus = params.status || "ACTIVE";
+  const isVoid = targetStatus === "VOIDED" || targetStatus === "VOID_PENDING";
+  // fn_protect_weighbridge_weights rejects a VOIDED row without an approver, so
+  // the insert lands as VOID_PENDING and the approval is applied in the same
+  // transaction. Splitting these across two calls left rows stuck at
+  // VOID_PENDING whenever the second call failed.
+  const insertStatus = targetStatus === "VOIDED" ? "VOID_PENDING" : targetStatus;
+  const approverId =
+    targetStatus === "VOIDED" && params.voidApproverEmail
+      ? await lookupUserId(params.voidApproverEmail)
+      : null;
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO weighbridge_tickets (
+        client_sync_id, ticket_number, direction, status, truck_plate, driver_name,
+        driver_tazkira, salt_grade, destination_type, destination_detail,
+        gross_weight_kg, tare_weight_kg, scale_device_id, qr_payload_hash,
+        weigh_in_at, weigh_out_at, operator_id, offline_created_at, zone_id,
+        counterparty_name, payment_method, hawala_ref, unit_price_afn_per_mt, locked_usd_to_afn
+      ) VALUES (
+        $1,$2,$3,COALESCE($18,'ACTIVE')::ticket_status,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15,$16,$17,
+        $19,$20::payment_method,$21,$22,$23
+      )
+      ON CONFLICT (client_sync_id) DO UPDATE SET
+        status = CASE
+          WHEN weighbridge_tickets.status = 'VOIDED' THEN 'VOIDED'::ticket_status
+          WHEN weighbridge_tickets.status = 'VOID_PENDING' AND EXCLUDED.status = 'ACTIVE' THEN weighbridge_tickets.status
+          ELSE EXCLUDED.status
+        END,
+        counterparty_name = COALESCE(EXCLUDED.counterparty_name, weighbridge_tickets.counterparty_name),
+        payment_method = COALESCE(EXCLUDED.payment_method, weighbridge_tickets.payment_method),
+        hawala_ref = COALESCE(EXCLUDED.hawala_ref, weighbridge_tickets.hawala_ref),
+        unit_price_afn_per_mt = COALESCE(EXCLUDED.unit_price_afn_per_mt, weighbridge_tickets.unit_price_afn_per_mt),
+        locked_usd_to_afn = COALESCE(EXCLUDED.locked_usd_to_afn, weighbridge_tickets.locked_usd_to_afn),
+        qr_payload_hash = CASE WHEN length(EXCLUDED.qr_payload_hash) = 64 THEN EXCLUDED.qr_payload_hash ELSE weighbridge_tickets.qr_payload_hash END,
+        destination_detail = COALESCE(NULLIF(EXCLUDED.destination_detail, ''), weighbridge_tickets.destination_detail)`,
+      [
+        params.clientSyncId,
+        params.ticketNumber,
+        params.direction,
+        params.truckPlate,
+        params.driverName,
+        params.driverTazkira,
+        params.saltGrade,
+        params.destinationType,
+        params.destinationDetail,
+        params.grossWeightKg,
+        params.tareWeightKg,
+        params.scaleDeviceId,
+        params.qrPayloadHash,
+        params.weighOutAt,
+        operatorId,
+        params.offlineCreatedAt,
+        zoneId,
+        insertStatus,
+        params.counterpartyName || null,
+        params.paymentMethod || null,
+        params.hawalaRef || null,
+        params.unitPriceAfnPerMt || null,
+        params.lockedUsdToAfn || null,
+      ]
+    );
+    if (isVoid) {
+      await client.query(
+        `UPDATE weighbridge_tickets
+         SET status = $1::ticket_status,
+             void_reason = $2,
+             void_approved_by = CASE WHEN $1::ticket_status = 'VOIDED'::ticket_status THEN COALESCE(void_approved_by, $3::uuid) ELSE void_approved_by END,
+             void_approved_at = CASE WHEN $1::ticket_status = 'VOIDED'::ticket_status THEN NOW() ELSE void_approved_at END
+         WHERE ticket_number = $4`,
+        [
+          targetStatus,
+          params.voidReason || "Void recorded in the ERP ledger",
+          approverId,
+          params.ticketNumber,
+        ]
+      );
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function voidWeighbridgeTicketPg(params: {

@@ -707,20 +707,26 @@ function bumpAccount(code: string, debit: number, credit: number) {
   account.creditAfn += credit;
 }
 
-function nextCode(prefix: string, taken: string[]) {
+export function nextCode(prefix: string, taken: string[]) {
   const year = new Date().getFullYear();
-  const used = new Set(taken);
-  let n = used.size + 1;
-  let code = prefix.startsWith("CUS") || prefix.startsWith("EMP") || prefix.startsWith("EXP-OP") || prefix.startsWith("GOV") || prefix.startsWith("STR")
-    ? `${prefix}-${String(n).padStart(prefix === "GOV" ? 3 : 4, "0")}`
-    : `${prefix}-${year}-${String(n).padStart(4, "0")}`;
-  while (used.has(code)) {
-    n += 1;
-    code = prefix.startsWith("CUS") || prefix.startsWith("EMP") || prefix.startsWith("EXP-OP") || prefix.startsWith("GOV") || prefix.startsWith("STR")
-      ? `${prefix}-${String(n).padStart(prefix === "GOV" ? 3 : 4, "0")}`
-      : `${prefix}-${year}-${String(n).padStart(4, "0")}`;
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const usesYear = !/^(CUS|EMP|EXP-OP|GOV|STR)/.test(prefix);
+  // Derive the next serial from the highest code already issued, not from the
+  // number of rows: deleting a record must never hand its code to a new one.
+  const pattern = usesYear
+    ? new RegExp(`^${escaped}-${year}-(\\d+)$`)
+    : new RegExp(`^${escaped}-(\\d+)$`);
+  let max = 0;
+  for (const code of taken) {
+    if (typeof code !== "string") continue;
+    const match = pattern.exec(code);
+    if (!match) continue;
+    const serial = Number(match[1]);
+    if (Number.isFinite(serial) && serial > max) max = serial;
   }
-  return code;
+  const width = prefix === "GOV" ? 3 : 4;
+  const serial = String(max + 1).padStart(width, "0");
+  return usesYear ? `${prefix}-${year}-${serial}` : `${prefix}-${serial}`;
 }
 
 function gradeOf(value: unknown): SaltGrade {

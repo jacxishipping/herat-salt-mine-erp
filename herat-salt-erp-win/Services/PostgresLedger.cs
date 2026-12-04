@@ -43,49 +43,26 @@ public sealed partial class PostgresLedger
     {
         foreach (var ticket in snapshot.WeighbridgeTickets)
         {
-            if (CanonicalTickets.TryGetValue(ticket.TicketNumber, out var canonical))
-                ticket.ClientSyncId = canonical;
-            else if (!Guid.TryParse(ticket.ClientSyncId, out _))
+            if (!Guid.TryParse(ticket.ClientSyncId, out _))
                 ticket.ClientSyncId = Guid.NewGuid().ToString();
         }
         foreach (var log in snapshot.ExtractionLogs)
         {
-            if (log.CrewLeadName.StartsWith("Eng. Ahmadullah", StringComparison.Ordinal))
-                log.ClientSyncId = "c1010000-0000-4000-8000-000000000101";
-            else if (log.CrewLeadName.StartsWith("Zabihullah", StringComparison.Ordinal))
-                log.ClientSyncId = "c1010000-0000-4000-8000-000000000102";
-            else if (log.CrewLeadName.StartsWith("Haji Gulabuddin", StringComparison.Ordinal))
-                log.ClientSyncId = "c1010000-0000-4000-8000-000000000103";
-            else if (!Guid.TryParse(log.ClientSyncId, out _))
+            if (!Guid.TryParse(log.ClientSyncId, out _))
                 log.ClientSyncId = Guid.NewGuid().ToString();
         }
         foreach (var entry in snapshot.FinancialLedger)
         {
-            var reference = entry.Reference ?? "";
-            if (reference.Contains("HW-9921", StringComparison.Ordinal))
-                entry.ClientSyncId = "a1000000-0000-4000-8000-000000000011";
-            else if (reference.Contains("884120", StringComparison.Ordinal))
-                entry.ClientSyncId = "a1000000-0000-4000-8000-000000000012";
-            else if (!Guid.TryParse(entry.ClientSyncId, out _))
-                entry.ClientSyncId = DeterministicGuid($"finance:{entry.EntryType}:{entry.Counterparty}:{entry.Amount}:{entry.RecordedAt:O}:{reference}").ToString();
+            if (!Guid.TryParse(entry.ClientSyncId, out _))
+                entry.ClientSyncId = DeterministicGuid(
+                    $"finance:{entry.EntryType}:{entry.Counterparty}:{entry.Amount}:{entry.RecordedAt:O}:{entry.Reference}").ToString();
         }
         foreach (var incident in snapshot.HseIncidents)
         {
-            if (incident.Description.Contains("PM10", StringComparison.Ordinal))
-                incident.ClientSyncId = "b2010000-0000-4000-8000-000000000301";
-            else if (incident.Description.Contains("reversing", StringComparison.OrdinalIgnoreCase))
-                incident.ClientSyncId = "b2010000-0000-4000-8000-000000000302";
-            else if (!Guid.TryParse(incident.ClientSyncId, out _))
+            if (!Guid.TryParse(incident.ClientSyncId, out _))
                 incident.ClientSyncId = Guid.NewGuid().ToString();
         }
     }
-
-    private static readonly Dictionary<string, string> CanonicalTickets = new(StringComparer.Ordinal)
-    {
-        ["KNT-2026-001842"] = "d2010000-0000-4000-8000-000000000201",
-        ["KNT-2026-001843"] = "d2010000-0000-4000-8000-000000000202",
-        ["KNT-2026-001844"] = "d2010000-0000-4000-8000-000000000203",
-    };
 
     private static Guid DeterministicGuid(string key)
     {
@@ -374,6 +351,12 @@ public sealed partial class PostgresLedger
         }
         ticket.QrPayloadHash = Seal(ticket.TicketNumber, ticket.TruckPlate, ticket.NetWeightKg, ticket.WeighOutAt);
 
+        // Insert as VOID_PENDING and promote inside the same transaction: the
+        // ledger must never hold a VOIDED row without an approver, and a crash
+        // between the two writes must not strand the ticket.
+        var insertStatus = status == "VOIDED" ? "VOID_PENDING" : status;
+
+        using var tx = conn.BeginTransaction();
         try
         {
             using (var insert = new NpgsqlCommand(
@@ -417,7 +400,7 @@ public sealed partial class PostgresLedger
                 insert.Parameters.Add("sync", NpgsqlDbType.Uuid).Value = syncId;
                 insert.Parameters.AddWithValue("number", Clip(ticket.TicketNumber, 32, "KNT"));
                 insert.Parameters.AddWithValue("direction", ticket.Direction);
-                insert.Parameters.AddWithValue("status", status);
+                insert.Parameters.AddWithValue("status", insertStatus);
                 insert.Parameters.AddWithValue("plate", Clip(ticket.TruckPlate, 30));
                 insert.Parameters.AddWithValue("driver", Clip(ticket.DriverName, 120));
                 insert.Parameters.AddWithValue("tazkira", Clip(ticket.DriverTazkira, 40));
@@ -439,30 +422,36 @@ public sealed partial class PostgresLedger
                 insert.Parameters.Add("hawala", NpgsqlDbType.Varchar).Value = (object?)NullIfBlank(ticket.HawalaRef, 80) ?? DBNull.Value;
                 insert.Parameters.Add("price", NpgsqlDbType.Numeric).Value = ticket.UnitPriceAfnPerMt > 0 ? (decimal)ticket.UnitPriceAfnPerMt : DBNull.Value;
                 insert.Parameters.Add("fx", NpgsqlDbType.Numeric).Value = ticket.LockedUsdToAfn > 0 ? (decimal)ticket.LockedUsdToAfn : DBNull.Value;
+                insert.Transaction = tx;
                 insert.ExecuteNonQuery();
             }
 
-            if (status == "ACTIVE") return true;
-            if (status == "VOIDED" && approver is null) return true;
-            using var update = new NpgsqlCommand(
-                """
-                UPDATE weighbridge_tickets
-                SET status = @status::ticket_status,
-                    void_reason = @reason,
-                    void_approved_by = CASE WHEN @status = 'VOIDED' THEN @approver ELSE void_approved_by END,
-                    void_approved_at = CASE WHEN @status = 'VOIDED' THEN COALESCE(void_approved_at, NOW()) ELSE void_approved_at END
-                WHERE client_sync_id = @sync
-                """,
-                conn);
-            update.Parameters.AddWithValue("status", status);
-            update.Parameters.Add("reason", NpgsqlDbType.Text).Value = (object?)NullIfBlank(ticket.VoidReason, 2000) ?? DBNull.Value;
-            update.Parameters.Add("approver", NpgsqlDbType.Uuid).Value = approver is Guid approved ? approved : DBNull.Value;
-            update.Parameters.Add("sync", NpgsqlDbType.Uuid).Value = syncId;
-            update.ExecuteNonQuery();
+            if (status != "ACTIVE" && !(status == "VOIDED" && approver is null))
+            {
+                using var update = new NpgsqlCommand(
+                    """
+                    UPDATE weighbridge_tickets
+                    SET status = @status::ticket_status,
+                        void_reason = @reason,
+                        void_approved_by = CASE WHEN @status = 'VOIDED' THEN @approver ELSE void_approved_by END,
+                        void_approved_at = CASE WHEN @status = 'VOIDED' THEN COALESCE(void_approved_at, NOW()) ELSE void_approved_at END
+                    WHERE client_sync_id = @sync
+                    """,
+                    conn);
+                update.Transaction = tx;
+                update.Parameters.AddWithValue("status", status);
+                update.Parameters.Add("reason", NpgsqlDbType.Text).Value = (object?)NullIfBlank(ticket.VoidReason, 2000) ?? DBNull.Value;
+                update.Parameters.Add("approver", NpgsqlDbType.Uuid).Value = approver is Guid approved ? approved : DBNull.Value;
+                update.Parameters.Add("sync", NpgsqlDbType.Uuid).Value = syncId;
+                update.ExecuteNonQuery();
+            }
+
+            tx.Commit();
             return true;
         }
         catch (Exception ex)
         {
+            try { tx.Rollback(); } catch { /* the connection is already unusable */ }
             if (LastError is null) LastError = Safe(ex);
             return false;
         }

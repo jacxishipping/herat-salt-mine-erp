@@ -9,9 +9,17 @@ export interface JwtPayload {
   email: string;
   fullName: string;
   role: UserRole;
+  iss: string;
+  aud: string;
   iat: number;
+  nbf: number;
   exp: number;
 }
+
+const JWT_ISSUER = "herat-salt-erp";
+const JWT_AUDIENCE = "herat-salt-erp-web";
+// Small allowance for clock drift between the signing and verifying process.
+const CLOCK_SKEW_SECONDS = 30;
 
 const BLOCKED_SECRETS = new Set([
   "herat-salt-erp-dev-secret-change-in-prod",
@@ -65,7 +73,7 @@ function base64UrlDecode(input: string): string {
 }
 
 export function signJwt(
-  payload: Omit<JwtPayload, "iat" | "exp">,
+  payload: Omit<JwtPayload, "iat" | "nbf" | "exp" | "iss" | "aud">,
   ttlSeconds = 60 * 60 * 12
 ): string {
   if (!ROLE_PERMISSIONS[payload.role]) {
@@ -74,7 +82,10 @@ export function signJwt(
   const now = Math.floor(Date.now() / 1000);
   const fullPayload: JwtPayload = {
     ...payload,
+    iss: JWT_ISSUER,
+    aud: JWT_AUDIENCE,
     iat: now,
+    nbf: now,
     exp: now + ttlSeconds,
   };
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
@@ -102,6 +113,12 @@ export function verifyJwt(token: string): JwtPayload {
 
   const parsed = JSON.parse(base64UrlDecode(body)) as JwtPayload;
   const now = Math.floor(Date.now() / 1000);
+  if (parsed.iss !== JWT_ISSUER || parsed.aud !== JWT_AUDIENCE) {
+    throw new Error("JWT was not issued for this service");
+  }
+  if (typeof parsed.nbf === "number" && parsed.nbf > now + CLOCK_SKEW_SECONDS) {
+    throw new Error("JWT is not valid yet");
+  }
   if (parsed.exp < now) {
     throw new Error("JWT expired");
   }

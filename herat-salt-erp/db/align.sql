@@ -109,56 +109,9 @@ CREATE TABLE IF NOT EXISTS ppe_issuances (
   UNIQUE (employee_code, issued_date, items)
 );
 
--- One row per demo ticket number, using the web app's client id.
-UPDATE weighbridge_tickets
-SET client_sync_id = 'd2010000-0000-4000-8000-000000000201'
-WHERE ticket_number = 'KNT-2026-001842'
-  AND client_sync_id IS DISTINCT FROM 'd2010000-0000-4000-8000-000000000201';
-
-UPDATE weighbridge_tickets
-SET client_sync_id = 'd2010000-0000-4000-8000-000000000202'
-WHERE ticket_number = 'KNT-2026-001843'
-  AND client_sync_id IS DISTINCT FROM 'd2010000-0000-4000-8000-000000000202';
-
-UPDATE weighbridge_tickets
-SET client_sync_id = 'd2010000-0000-4000-8000-000000000203'
-WHERE ticket_number = 'KNT-2026-001844'
-  AND client_sync_id IS DISTINCT FROM 'd2010000-0000-4000-8000-000000000203';
-
--- The source seed for 001842 and 001843 is ACTIVE. A blank pending void was local drift.
-UPDATE weighbridge_tickets
-SET status = 'ACTIVE', void_reason = NULL
-WHERE ticket_number IN ('KNT-2026-001842', 'KNT-2026-001843')
-  AND status = 'VOID_PENDING'
-  AND COALESCE(void_reason, '') = '';
-
-UPDATE extraction_logs e
-SET client_sync_id = map.sync_id
-FROM (
-  SELECT e2.id,
-         CASE
-           WHEN e2.crew_lead_name ILIKE 'Eng. Ahmadullah%' THEN 'c1010000-0000-4000-8000-000000000101'::uuid
-           WHEN e2.crew_lead_name ILIKE 'Zabihullah%' THEN 'c1010000-0000-4000-8000-000000000102'::uuid
-           WHEN e2.crew_lead_name ILIKE 'Haji Gulabuddin%' THEN 'c1010000-0000-4000-8000-000000000103'::uuid
-         END AS sync_id,
-         ROW_NUMBER() OVER (
-           PARTITION BY CASE
-             WHEN e2.crew_lead_name ILIKE 'Eng. Ahmadullah%' THEN 1
-             WHEN e2.crew_lead_name ILIKE 'Zabihullah%' THEN 2
-             WHEN e2.crew_lead_name ILIKE 'Haji Gulabuddin%' THEN 3
-           END
-           ORDER BY e2.created_at
-         ) AS rn
-  FROM extraction_logs e2
-) map
-WHERE e.id = map.id
-  AND map.rn = 1
-  AND map.sync_id IS NOT NULL
-  AND e.client_sync_id IS DISTINCT FROM map.sync_id
-  AND NOT EXISTS (
-    SELECT 1 FROM extraction_logs other
-    WHERE other.client_sync_id = map.sync_id AND other.id <> e.id
-  );
+-- Demo rows are NOT touched here. Removing seeded demo data is a destructive,
+-- one-time operation and lives in db/remove-demo-data.sql, which is never run
+-- automatically by the container entrypoint.
 
 DROP INDEX IF EXISTS uq_financial_client_sync;
 CREATE UNIQUE INDEX uq_financial_client_sync ON financial_ledger(client_sync_id);
@@ -168,8 +121,6 @@ DROP INDEX IF EXISTS uq_inventory_client_sync;
 CREATE UNIQUE INDEX uq_inventory_client_sync ON inventory_ledger(client_sync_id);
 DROP INDEX IF EXISTS uq_royalty_period_label;
 CREATE UNIQUE INDEX uq_royalty_period_label ON momp_royalty_assessments(period_label);
-
-
 
 ALTER TABLE audit_logs ALTER COLUMN record_id TYPE TEXT USING record_id::TEXT;
 
@@ -253,6 +204,42 @@ BEGIN
 END;
 $$;
 
+-- ----------------------------------------------------------------------------
+-- LEAST-PRIVILEGE APPLICATION ROLE
+--
+-- erp_admin owns this schema, so granting to it is a no-op. The web app should
+-- connect as erp_app instead: it can read and write rows but cannot DELETE,
+-- TRUNCATE, or change the schema, so a compromised app cannot destroy the
+-- weighbridge or ledger history that the anti-fraud triggers protect.
+--
+-- The role is created without a password on purpose. Set one out of band and
+-- point DATABASE_URL at it:
+--
+--   psql "$DATABASE_URL" -c "ALTER ROLE erp_app PASSWORD '<strong secret>'"
+--
+-- ----------------------------------------------------------------------------
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erp_app') THEN
+    CREATE ROLE erp_app LOGIN;
+  END IF;
+END;
+$$;
+
+GRANT USAGE ON SCHEMA public TO erp_app;
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO erp_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO erp_app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO erp_app;
+
+-- Tables created later by a future migration inherit the same limits.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE ON TABLES TO erp_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO erp_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO erp_app;
+
+-- The owner keeps full rights; this is what the initdb scripts run as.
 GRANT ALL ON ALL TABLES IN SCHEMA public TO erp_admin;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO erp_admin;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO erp_admin;

@@ -586,7 +586,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     // QC Lab & CoA Form Fields
-    public string QcBatchCode { get; set; } = "PRC-2026-0414";
+    public string QcBatchCode { get; set; } = "";
     public string QcSaltGrade { get; set; } = "REFINED_IODIZED_25KG";
     public double QcNaClPct { get; set; } = 98.7;
     public double QcMoisturePct { get; set; } = 1.3;
@@ -996,7 +996,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!RequireSignIn()) return;
         if (TicketGrossKg <= TicketTareKg) { ShowToast("Error: Gross must exceed Tare."); return; }
         var seq = _dataService.NextTicketNumber(WeighbridgeTickets.Select(t => t.TicketNumber));
-        var ticketNo = $"KNT-2026-{seq:D6}";
+        var ticketNo = $"KNT-{DateTime.UtcNow.Year}-{seq:D6}";
         var now = DateTime.UtcNow;
         var netKg = TicketGrossKg - TicketTareKg;
 
@@ -1030,7 +1030,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             var inv = new InvoiceRecord
             {
-                InvoiceNumber = $"INV-2026-{883 + Invoices.Count}",
+                InvoiceNumber = NextDocumentCode($"INV-{DateTime.UtcNow.Year}", Invoices.Select(i => i.InvoiceNumber)),
                 TicketNumber = ticketNo,
                 CustomerName = ticket.CounterpartyName,
                 QuantityMt = Math.Round(netKg / 1000.0, 2),
@@ -1087,11 +1087,26 @@ public sealed class MainViewModel : INotifyPropertyChanged
         };
         ExtractionLogs.Insert(0, log);
         _snapshot.ExtractionLogs.Insert(0, log);
-        var zone = Zones.FirstOrDefault(z => z.Code == ExtZone);
-        if (zone is not null) zone.TodayExtractedMt = Math.Round(zone.TodayExtractedMt + ExtTons, 1);
+        RecomputeZoneDailyTotals();
         AddAudit("extraction_logs", ExtZone, "INSERT", $"Logged {ExtTons:F1} MT ({ExtMethod})");
         PersistAndRefresh();
         ShowToast($"Logged {ExtTons:F1} MT in {ExtZone}");
+    }
+
+    /// <summary>
+    /// Recomputes each zone's "today" tonnage from today's extraction logs instead of
+    /// accumulating it forever, so the figure resets at midnight.
+    /// </summary>
+    private void RecomputeZoneDailyTotals()
+    {
+        var today = DateTime.UtcNow.Date;
+        foreach (var zone in Zones)
+        {
+            var total = ExtractionLogs
+                .Where(l => l.ZoneCode == zone.Code && l.CreatedAt.ToUniversalTime().Date == today)
+                .Sum(l => l.RawTonnageMt);
+            zone.TodayExtractedMt = Math.Round(total, 1);
+        }
     }
 
     private void UpdateFleet(FleetAsset? asset, bool isBreakdown)
@@ -1118,15 +1133,26 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void LogProcessingBatch()
     {
         if (ProcOutputMt > ProcIntakeMt || ProcOutputMt <= 0) { ShowToast("Output MT must be <= Intake MT"); return; }
+        if (ProcIntakeMt <= 0) { ShowToast("Intake MT must be greater than 0"); return; }
+
+        var raw = WarehouseStocks.FirstOrDefault(s => s.WarehouseCode == ProcWarehouse && s.SaltGrade == "INDUSTRIAL_RAW_ROCK");
+        if (raw is null) { ShowToast($"No raw rock stock at {ProcWarehouse}"); return; }
+        if (raw.QuantityMt < ProcIntakeMt)
+        {
+            ShowToast($"Only {raw.QuantityMt:F1} MT raw rock at {ProcWarehouse}; cannot intake {ProcIntakeMt:F1} MT");
+            return;
+        }
+
         var batch = new ProcessingBatch
         {
-            BatchCode = $"PRC-2026-0{414 + ProcessingBatches.Count}",
+            BatchCode = NextDocumentCode($"PRC-{DateTime.UtcNow.Year}", ProcessingBatches.Select(b => b.BatchCode)),
             SaltGrade = ProcGrade, WarehouseCode = ProcWarehouse,
             IntakeMt = ProcIntakeMt, OutputMt = ProcOutputMt, IodinePpm = ProcIodinePpm
         };
         ProcessingBatches.Insert(0, batch);
         _snapshot.ProcessingBatches.Insert(0, batch);
 
+        raw.QuantityMt = Math.Round(raw.QuantityMt - ProcIntakeMt, 1);
         var stock = WarehouseStocks.FirstOrDefault(s => s.WarehouseCode == ProcWarehouse && s.SaltGrade == ProcGrade);
         if (stock is not null) stock.QuantityMt = Math.Round(stock.QuantityMt + ProcOutputMt, 1);
         AddAudit("processing_batches", batch.BatchCode, "INSERT", $"Processed {ProcOutputMt} MT ({ProcIodinePpm} ppm I2) into {ProcWarehouse}");
@@ -1144,9 +1170,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var to = WarehouseStocks.FirstOrDefault(s => s.WarehouseCode == TrfTo);
             if (to is not null) to.QuantityMt = Math.Round(to.QuantityMt + TrfQtyMt, 1);
         }
+        var prefix = TrfType == "TRANSFER" ? "TRF" : "ADJ";
         var rec = new InventoryTransfer
         {
-            TransferCode = $"{(TrfType == "TRANSFER" ? "TRF" : "ADJ")}-2026-0{200 + InventoryTransfers.Count}",
+            TransferCode = NextDocumentCode($"{prefix}-{DateTime.UtcNow.Year}", InventoryTransfers.Select(t => t.TransferCode)),
             TransferType = TrfType, FromWarehouse = TrfFrom, ToWarehouse = TrfType == "TRANSFER" ? TrfTo : "-",
             SaltGrade = TrfGrade, QuantityMt = TrfQtyMt, Reason = TrfReason
         };
@@ -1155,6 +1182,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AddAudit("inventory_transfers", rec.TransferCode, "TRANSFER", $"{TrfType}: {TrfQtyMt} MT ({TrfFrom} -> {rec.ToWarehouse})");
         PersistAndRefresh();
         ShowToast($"Recorded {rec.TransferCode}");
+    }
+
+    /// <summary>
+    /// Derives the next document code from the highest serial already issued under
+    /// <paramref name="prefix"/>, so deleting a row can never hand the same code to a
+    /// second document.
+    /// </summary>
+    private static string NextDocumentCode(string prefix, IEnumerable<string> existing, string format = "D4")
+    {
+        var pattern = new System.Text.RegularExpressions.Regex($@"^{System.Text.RegularExpressions.Regex.Escape(prefix)}-(\d+)$");
+        var max = 0;
+        foreach (var code in existing)
+        {
+            if (string.IsNullOrEmpty(code)) continue;
+            var match = pattern.Match(code);
+            if (match.Success && int.TryParse(match.Groups[1].Value, out var serial))
+                max = Math.Max(max, serial);
+        }
+        return $"{prefix}-{(max + 1).ToString(format)}";
     }
 
     private void PostFinancialEntry()
@@ -1572,7 +1618,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         if (SaleQtyMt <= 0 || SalePriceAfn <= 0) { ShowToast("Enter valid tonnage & rate."); return; }
         var totalAfn = Math.Round(SaleQtyMt * SalePriceAfn, 0);
-        var invNo = $"INV-2026-{883 + Invoices.Count}";
+        var invNo = NextDocumentCode($"INV-{DateTime.UtcNow.Year}", Invoices.Select(i => i.InvoiceNumber));
         var inv = new InvoiceRecord
         {
             InvoiceNumber = invNo,
@@ -1644,7 +1690,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         var je = new JournalEntry
         {
-            EntryNumber = $"JE-2026-{JournalEntries.Count + 1:D4}",
+            EntryNumber = NextDocumentCode($"JE-{DateTime.UtcNow.Year}", JournalEntries.Select(j => j.EntryNumber)),
             Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
             DebitAccountCode = dr.Code,
             DebitAccountName = dr.Name,
@@ -1716,7 +1762,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (string.IsNullOrWhiteSpace(NewCustName)) { ShowToast("Enter customer company name."); return; }
         var cust = new CustomerAccount
         {
-            Code = $"CUS-HRT-{15 + Customers.Count:D3}",
+            Code = NextDocumentCode("CUS-HRT", Customers.Select(c => c.Code), "D3"),
             CompanyName = NewCustName.Trim(),
             CustomerType = NewCustType,
             CreditLimitAfn = NewCustCreditAfn,
@@ -1736,7 +1782,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (NewCtrMt <= 0 || NewCtrPriceAfn <= 0) return;
         var ctr = new TonnageContract
         {
-            ContractCode = $"CTR-2026-{10 + Contracts.Count:D2}",
+            ContractCode = NextDocumentCode($"CTR-{DateTime.UtcNow.Year}", Contracts.Select(c => c.ContractCode), "D2"),
             CustomerName = NewCtrCustomer.Trim(),
             SaltGrade = NewCtrGrade,
             ContractedMt = NewCtrMt,
@@ -1760,7 +1806,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         var test = new QcLabTest
         {
-            TestCode = $"COA-2026-{219 + QcLabTests.Count:D4}",
+            TestCode = NextDocumentCode($"COA-{DateTime.UtcNow.Year}", QcLabTests.Select(q => q.TestCode)),
             BatchCode = QcBatchCode.Trim(),
             SaltGrade = QcSaltGrade,
             NaClPurityPct = QcNaClPct,
@@ -1810,7 +1856,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (ExpTonnageMt <= 0 || string.IsNullOrWhiteSpace(ExpTruckPlate)) return;
         var ship = new ExportShipment
         {
-            ShipmentCode = $"EXP-2026-{117 + ExportShipments.Count:D4}",
+            ShipmentCode = NextDocumentCode($"EXP-{DateTime.UtcNow.Year}", ExportShipments.Select(s => s.ShipmentCode)),
             CustomsDeclNo = ExpCustomsDecl.Trim(),
             BorderPost = ExpBorderPost,
             BuyerName = ExpBuyer.Trim(),
@@ -1853,7 +1899,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (string.IsNullOrWhiteSpace(NewStoreItemName)) return;
         var item = new ConsumableItem
         {
-            SkuCode = $"STR-NEW-{100 + ConsumableItems.Count:D3}",
+            SkuCode = NextDocumentCode("STR-NEW", ConsumableItems.Select(c => c.SkuCode), "D3"),
             ItemName = NewStoreItemName.Trim(),
             Category = NewStoreCategory,
             Unit = string.IsNullOrWhiteSpace(NewStoreUnit) ? "Units" : NewStoreUnit.Trim(),
@@ -1934,7 +1980,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!CanViewFinancials || NewExpAmountAfn <= 0) { ShowToast("Owner/Finance role & valid amount required."); return; }
         var exp = new MineExpense
         {
-            ExpenseCode = $"EXP-OP-{413 + MineExpenses.Count:D4}",
+            ExpenseCode = NextDocumentCode("EXP-OP", MineExpenses.Select(e => e.ExpenseCode)),
             Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
             Category = NewExpCategory,
             Description = string.IsNullOrWhiteSpace(NewExpDescription) ? NewExpCategory : NewExpDescription.Trim(),
@@ -1977,7 +2023,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (string.IsNullOrWhiteSpace(NewLaborName) || NewLaborDailyWage <= 0) { ShowToast("Enter worker name & daily wage."); return; }
         var emp = new EmployeePayroll
         {
-            EmployeeCode = $"EMP-GHR-{30 + PayrollRecords.Count:D3}",
+            EmployeeCode = NextDocumentCode("EMP-GHR", PayrollRecords.Select(p => p.EmployeeCode), "D3"),
             FullName = NewLaborName.Trim(),
             TazkiraNo = string.IsNullOrWhiteSpace(NewLaborTazkira) ? "-" : NewLaborTazkira.Trim(),
             RoleTitle = string.IsNullOrWhiteSpace(NewLaborRole) ? "Pit Laborer" : NewLaborRole.Trim(),
@@ -2082,7 +2128,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         var gov = new GovernmentObligation
         {
-            ObligationCode = $"GOV-{GovernmentObligations.Count + 1:D3}",
+            ObligationCode = NextDocumentCode("GOV", GovernmentObligations.Select(g => g.ObligationCode), "D3"),
             Title = NewGovTitle.Trim(),
             ObligationType = NewGovType,
             Category = NewGovCategory,
@@ -2107,7 +2153,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!CanViewFinancials) { ShowToast("Owner or Finance Officer role required."); return; }
         var gov = new GovernmentObligation
         {
-            ObligationCode = $"GOV-{GovernmentObligations.Count + 1:D3}",
+            ObligationCode = NextDocumentCode("GOV", GovernmentObligations.Select(g => g.ObligationCode), "D3"),
             Title = "New Government Obligation / Build Project",
             ObligationType = "CASH_PAYMENT",
             Category = "OTHER_GOV",

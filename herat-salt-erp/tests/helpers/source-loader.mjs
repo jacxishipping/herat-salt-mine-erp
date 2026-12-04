@@ -40,13 +40,18 @@ export function fixture() {
   return state;
 }
 
-export function loadSources({ state = fixture(), pool = null, mocks = {}, realMirror = false, readError } = {}) {
+export function loadSources({ state = fixture(), pool = null, mocks = {}, realMirror = false, readError, env = {} } = {}) {
   const writes = [];
   const errors = [];
+  const reads = [];
   const cache = new Map();
   const overrides = {
     fs: {
-      readFileSync: () => { if (readError) throw readError; return JSON.stringify(state); },
+      readFileSync: (file) => {
+        reads.push(String(file));
+        if (readError) throw readError;
+        return JSON.stringify(state);
+      },
       mkdirSync: () => {},
       writeFileSync: (_file, content) => writes.push(JSON.parse(content)),
       renameSync: () => {},
@@ -57,7 +62,15 @@ export function loadSources({ state = fixture(), pool = null, mocks = {}, realMi
   const context = vm.createContext({
     console: { ...console, error: (...args) => errors.push(args.map(String).join(" ")) },
     Buffer, Error, TypeError, SyntaxError, structuredClone, URL, Request, Response, Headers, setTimeout, clearTimeout,
-    process: { env: { NODE_ENV: "test", DATABASE_URL: pool ? "postgresql://isolated-test-only" : "", JWT_SECRET: "isolated-regression-test-secret-at-least-32-characters" }, cwd: () => projectRoot },
+    process: {
+      env: {
+        NODE_ENV: "test",
+        DATABASE_URL: pool ? "postgresql://isolated-test-only" : "",
+        JWT_SECRET: "isolated-regression-test-secret-at-least-32-characters",
+        ...env,
+      },
+      cwd: () => projectRoot,
+    },
     ...(pool ? { pgPool: pool } : {}),
   });
   function load(relative) {
@@ -84,7 +97,7 @@ export function loadSources({ state = fixture(), pool = null, mocks = {}, realMi
     wrapper(loaded.exports, localRequire, loaded, filename, path.dirname(filename));
     return loaded.exports;
   }
-  return { load, writes, errors };
+  return { load, writes, errors, reads };
 }
 
 export function fakePool({ failOn, respond, alreadyPaid = false, invoicePaid = 0, invoiceStatus = "ISSUED" } = {}) {

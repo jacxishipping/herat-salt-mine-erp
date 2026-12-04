@@ -6,7 +6,6 @@ import {
   persistExtractionLogPg,
   persistFinancialEntryPg,
   persistWeighbridgeTicketPg,
-  voidWeighbridgeTicketPg,
 } from "@/lib/db";
 import { readAppSettings, readOperators } from "@/lib/settings-db";
 import type { ErpServerState } from "@/lib/server-store";
@@ -16,12 +15,6 @@ import type {
   HseIncident,
   WeighbridgeTicket,
 } from "@/types/erp";
-
-const TICKET_IDS: Record<string, string> = {
-  "KNT-2026-001842": "d2010000-0000-4000-8000-000000000201",
-  "KNT-2026-001843": "d2010000-0000-4000-8000-000000000202",
-  "KNT-2026-001844": "d2010000-0000-4000-8000-000000000203",
-};
 
 const OPERATOR = "owner@heratsalt.af";
 
@@ -41,23 +34,19 @@ function stableUuid(key: string): string {
 function financeId(entry: FinancialEntry): string {
   if (entry.clientSyncId) return entry.clientSyncId;
   const ref = `${entry.hawalaCode || ""} ${entry.bankRef || ""}`;
-  if (ref.includes("HW-9921")) return "a1000000-0000-4000-8000-000000000011";
-  if (ref.includes("884120")) return "a1000000-0000-4000-8000-000000000012";
   return stableUuid(`finance:${entry.id}:${ref}:${entry.amount}`);
 }
 
 function hseId(incident: HseIncident): string {
   if (incident.clientSyncId) return incident.clientSyncId;
-  if (incident.description.includes("PM10")) return "b2010000-0000-4000-8000-000000000301";
-  if (incident.description.toLowerCase().includes("reversing")) return "b2010000-0000-4000-8000-000000000302";
   return stableUuid(`hse:${incident.zoneCode}:${incident.incidentType}:${incident.description}`);
 }
 
 function extractionId(log: ExtractionLog): string {
-  if (log.crewLeadName.startsWith("Eng. Ahmadullah")) return "c1010000-0000-4000-8000-000000000101";
-  if (log.crewLeadName.startsWith("Zabihullah")) return "c1010000-0000-4000-8000-000000000102";
-  if (log.crewLeadName.startsWith("Haji Gulabuddin")) return "c1010000-0000-4000-8000-000000000103";
-  return log.clientSyncId;
+  if (log.clientSyncId) return log.clientSyncId;
+  return stableUuid(
+    `extraction:${log.zoneCode}:${log.shiftCode}:${log.logDate}:${log.crewLeadName}:${log.rawTonnageMt}`
+  );
 }
 
 async function run(sql: string, params: unknown[] = []): Promise<void> {
@@ -82,10 +71,20 @@ async function userId(email = OPERATOR): Promise<string | null> {
   return owner.rows[0]?.id ? String(owner.rows[0].id) : null;
 }
 
+/**
+ * Resolves the email that should be recorded as the operator of a mirrored
+ * row. Falls back to the configured service account only when the acting user
+ * cannot be resolved, so attribution is never silently rewritten.
+ */
+async function operatorEmail(actorUserId: string): Promise<string> {
+  const pool = getPgPool();
+  if (!pool || !actorUserId) return OPERATOR;
+  const res = await pool.query("SELECT email FROM users WHERE id = $1 LIMIT 1", [actorUserId]);
+  return res.rows[0]?.email ? String(res.rows[0].email) : OPERATOR;
+}
+
 function assignIdentities(store: ErpServerState) {
   for (const ticket of store.weighbridgeTickets) {
-    const canonical = TICKET_IDS[ticket.ticketNumber];
-    if (canonical) ticket.clientSyncId = canonical;
     const net = ticket.grossWeightKg - ticket.tareWeightKg;
     const when = new Date(ticket.weighOutAt).toISOString();
     if (ticket.qrPayloadHash.length !== 64 && Number.isFinite(net)) {
@@ -561,6 +560,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
   assignIdentities(store);
   const actor = (await userId()) || "";
   if (!actor) return;
+  const operator = await operatorEmail(actor);
 
   for (const zone of store.zones) {
     await run(
@@ -604,7 +604,6 @@ export async function pushStore(store: ErpServerState): Promise<void> {
   }
 
   for (const ticket of store.weighbridgeTickets) {
-    const status = ticket.status === "VOIDED" ? "VOID_PENDING" : ticket.status;
     try {
       await persistWeighbridgeTicketPg({
         clientSyncId: ticket.clientSyncId,
@@ -623,22 +622,16 @@ export async function pushStore(store: ErpServerState): Promise<void> {
         weighOutAt: new Date(ticket.weighOutAt).toISOString(),
         offlineCreatedAt: ticket.offlineCreatedAt || ticket.weighOutAt,
         zoneCode: ticket.zoneCode,
-        operatorEmail: OPERATOR,
+        operatorEmail: operator,
         counterpartyName: ticket.counterpartyName,
         paymentMethod: ticket.paymentMethod,
         hawalaRef: ticket.hawalaRef,
         unitPriceAfnPerMt: ticket.unitPriceAfnPerMt,
         lockedUsdToAfn: ticket.lockedUsdToAfn,
-        status,
+        status: ticket.status,
+        voidReason: ticket.voidReason,
+        voidApproverEmail: ticket.status === "VOIDED" ? operator : undefined,
       });
-      if (ticket.status === "VOID_PENDING" || ticket.status === "VOIDED") {
-        await voidWeighbridgeTicketPg({
-          ticketNumber: ticket.ticketNumber,
-          status: ticket.status,
-          reason: ticket.voidReason || "Void recorded in the ERP ledger",
-          approverEmail: ticket.status === "VOIDED" ? OPERATOR : undefined,
-        });
-      }
     } catch (err) {
       console.error("pg-mirror ticket", err instanceof Error ? err.message : err);
     }
@@ -658,7 +651,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
         engineHoursDelta: log.engineHoursDelta,
         moisturePct: log.moisturePct,
         offlineCreatedAt: log.offlineCreatedAt,
-        operatorEmail: OPERATOR,
+        operatorEmail: operator,
       });
     } catch (err) {
       console.error("pg-mirror extraction", err instanceof Error ? err.message : err);
@@ -788,7 +781,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
 
   for (const entry of store.financialLedger) {
     try {
-      await persistFinancialEntryPg({ ...entry, clientSyncId: entry.clientSyncId }, OPERATOR);
+      await persistFinancialEntryPg({ ...entry, clientSyncId: entry.clientSyncId }, operator);
     } catch (err) {
       console.error("pg-mirror finance", err instanceof Error ? err.message : err);
     }
